@@ -1,4 +1,7 @@
+import Link from "next/link"
+
 import { HugeiconsIcon } from "@hugeicons/react"
+import { gaymerPlan } from "@/lib/gaymer-plan"
 import {
   AiGameIcon,
   Joystick01Icon,
@@ -10,30 +13,44 @@ import {
   GamepadDirectionalIcon,
 } from "@hugeicons/core-free-icons"
 
-const games = [
-  { icon: AiGameIcon, name: "Truth or Dare", blurb: "Pressure picks. Zero hiding." },
-  { icon: SparklesIcon, name: "Never Have I Ever", blurb: "Wild confessions, fast rounds." },
-  { icon: PlayCircleIcon, name: "One Word Story", blurb: "Build absurd stories in sync." },
-  { icon: Joystick01Icon, name: "Mafia", blurb: "Trust no one. Bluff harder." },
-  { icon: TapIcon, name: "Typing Race", blurb: "Speed, chaos, bragging rights." },
-  { icon: PuzzleIcon, name: "Reaction Tap", blurb: "Reflex duels with instant rematch." },
-  { icon: VoiceIcon, name: "Jeopardy", blurb: "Buzz in, flex knowledge." },
-  { icon: GamepadDirectionalIcon, name: "Wordle", blurb: "Daily brain battle mode." },
-]
+const iconByIndex = [
+  AiGameIcon,
+  SparklesIcon,
+  PlayCircleIcon,
+  Joystick01Icon,
+  TapIcon,
+  PuzzleIcon,
+  VoiceIcon,
+  GamepadDirectionalIcon,
+] as const
 
 export function GameLibraryShowcase() {
+  const games = gaymerPlan.games.map((game, index) => ({
+    icon: iconByIndex[index % iconByIndex.length],
+    name: game.name,
+    blurb: game.tagline,
+    status: game.status,
+  }))
+
   return (
-    <section id="games" className="glass-base spectacle-grid space-y-6 overflow-hidden p-5 md:p-7">
+    <section
+      id="games"
+      className="glass-base spectacle-grid space-y-6 overflow-hidden p-5 md:p-7"
+    >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-2">
-          <p className="w-fit glass-surface px-3 py-1 font-mono text-[10px] uppercase tracking-[0.25em] glass-body">
+          <p className="glass-surface glass-body w-fit px-3 py-1 font-mono text-[10px] tracking-[0.25em] uppercase">
             Game Library
           </p>
-          <h2 className="font-serif text-3xl md:text-5xl glass-heading">Pick Your Chaos</h2>
+          <h2 className="glass-heading font-serif text-3xl md:text-5xl">
+            Pick Your Chaos
+          </h2>
         </div>
         <div className="flex items-center gap-2">
-          <p className="font-mono text-xs uppercase tracking-[0.2em] glass-body">Scroll to explore</p>
-          <span className="glass-surface px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] glass-body">
+          <p className="glass-body font-mono text-xs tracking-[0.2em] uppercase">
+            Scroll to explore
+          </p>
+          <span className="glass-surface glass-body px-2 py-1 font-mono text-[10px] tracking-[0.16em] uppercase">
             {games.length} Games
           </span>
         </div>
@@ -46,7 +63,7 @@ export function GameLibraryShowcase() {
             className="chaos-card group relative flex min-h-56 min-w-[17rem] snap-start flex-col justify-between p-5 md:min-w-[19rem]"
           >
             <div className="mb-5 flex items-start justify-between gap-3">
-              <span className="glass-surface px-2 py-1 font-mono text-[10px] uppercase tracking-[0.18em] glass-body">
+              <span className="glass-surface glass-body px-2 py-1 font-mono text-[10px] tracking-[0.18em] uppercase">
                 {String(index + 1).padStart(2, "0")}
               </span>
               <HugeiconsIcon
@@ -58,12 +75,25 @@ export function GameLibraryShowcase() {
             </div>
 
             <div className="space-y-2">
-              <h3 className="font-mono text-base font-semibold uppercase tracking-wider glass-heading">{game.name}</h3>
-              <p className="font-mono text-xs uppercase tracking-[0.12em] glass-body">Room-ready party mode</p>
-              <p className="font-mono text-xs glass-body/90">{game.blurb}</p>
+              <h3 className="glass-heading font-mono text-base font-semibold tracking-wider uppercase">
+                {game.name}
+              </h3>
+              <p className="glass-body font-mono text-xs tracking-[0.12em] uppercase">
+                {game.status} mode
+              </p>
+              <p className="glass-body/90 font-mono text-xs">{game.blurb}</p>
             </div>
           </article>
         ))}
+      </div>
+
+      <div className="flex flex-wrap gap-3">
+        <Link
+          href="/plan"
+          className="glass-surface px-4 py-2 font-mono text-xs tracking-[0.16em] uppercase"
+        >
+          Full Plan
+        </Link>
       </div>
     </section>
   )
