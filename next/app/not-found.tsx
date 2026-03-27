@@ -1,0 +1,61 @@
+import Link from "next/link"
+
+const quotes = [
+  { text: "This page is just like her. Doesn't exist.", author: "Romeiro" },
+  { text: "I'm going back to 505 (minus 101).", author: "Romeiro" },
+  { text: "Well, this is awkward, page not found.", author: "Someone Probably" },
+  { text: "Everyone deserves a vacation even this page.", author: "Unknown" },
+  {
+    text: "This page went out to buy milk and never came back.",
+    author: "Dark Mode probably",
+  },
+  { text: "404: Like your hopes and dreams, gone.", author: "The Dreamers" },
+]
+
+function pickQuote() {
+  return quotes[Math.floor(Math.random() * quotes.length)]
+}
+
+export default function NotFound() {
+  const quote = pickQuote()
+
+  return (
+    <div className="relative flex min-h-svh flex-col overflow-hidden bg-background">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -top-40 left-[-10%] h-[35rem] w-[35rem] rounded-full bg-primary/20" />
+        <div className="absolute bottom-[-20%] right-[-10%] h-[30rem] w-[30rem] rounded-full bg-destructive/20" />
+        
+        <div className="absolute top-1/4 right-[15%] h-[20rem] w-[20rem] liquid-glass-blob" />
+        <div className="absolute bottom-1/4 left-[15%] h-[25rem] w-[25rem] liquid-glass-blob" style={{ animationDelay: '-2s' }} />
+      </div>
+
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-10">
+        <section className="glass-mid w-full max-w-2xl p-8 text-center md:p-10">
+          <p className="font-mono text-xs uppercase tracking-[0.25em] glass-body">Error 404</p>
+          <h1 className="mt-3 font-serif text-5xl leading-none md:text-6xl glass-heading">Page Not Found</h1>
+          <blockquote className="mt-8 glass-surface p-6 text-left">
+            <p className="font-serif text-2xl leading-tight glass-heading">"{quote.text}"</p>
+            <footer className="mt-3 font-mono text-xs uppercase tracking-wider glass-body">
+              - {quote.author}
+            </footer>
+          </blockquote>
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+            <Link
+              href="/"
+              className="glass-surface px-6 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-primary-foreground transition-transform hover:-translate-y-0.5 hover:bg-white/10"
+            >
+              Back Home
+            </Link>
+            <Link
+              href="/lobby"
+              className="glass-surface px-6 py-3 font-mono text-xs uppercase tracking-wider transition-transform hover:-translate-y-0.5 hover:bg-white/5"
+            >
+              Go Lobby
+            </Link>
+          </div>
+        </section>
+      </main>
+    </div>
+  )
+}

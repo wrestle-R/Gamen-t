@@ -2,6 +2,26 @@
 
 This is a Next.js template with shadcn/ui.
 
+## Environment setup
+
+Use `.env` and set your Supabase values:
+
+```bash
+cp .env.example .env
+```
+
+Required variables:
+
+- `API_URL`
+- `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` (for simple no-verification signup flow)
+
+If you are using local Supabase, start it before running the app:
+
+```bash
+supabase start
+```
+
 ## Adding components
 
 To add components to your app, run the following command:
