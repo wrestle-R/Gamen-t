@@ -33,12 +33,6 @@ export async function proxy(request: NextRequest) {
   const supabaseAnonKey = process.env.SUPABASE_ANON_KEY
 
   if (!isValidHttpUrl(supabaseUrl) || !supabaseAnonKey) {
-    if (pathname.startsWith("/lobby")) {
-      const url = request.nextUrl.clone()
-      url.pathname = "/login"
-      return NextResponse.redirect(url)
-    }
-
     return NextResponse.next({ request })
   }
 
@@ -50,7 +44,9 @@ export async function proxy(request: NextRequest) {
         return request.cookies.getAll()
       },
       setAll(cookiesToSet: CookieToSet[]) {
-        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+        cookiesToSet.forEach(({ name, value }) =>
+          request.cookies.set(name, value)
+        )
         response = NextResponse.next({ request })
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, options)
@@ -63,15 +59,12 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  if (!user && pathname.startsWith("/lobby")) {
+  if (
+    user &&
+    (pathname.startsWith("/login") || pathname.startsWith("/register"))
+  ) {
     const url = request.nextUrl.clone()
-    url.pathname = "/login"
-    return NextResponse.redirect(url)
-  }
-
-  if (user && (pathname.startsWith("/login") || pathname.startsWith("/register"))) {
-    const url = request.nextUrl.clone()
-    url.pathname = "/lobby"
+    url.pathname = "/games"
     return NextResponse.redirect(url)
   }
 
@@ -79,5 +72,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+  ],
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { FormEvent, useEffect, useState } from "react"
+import { FormEvent, useEffect, useMemo, useState } from "react"
 
 import {
   callRoomApi,
@@ -12,16 +12,56 @@ import {
 
 const games = [
   {
-    id: "tic-tac-toe" as const,
-    name: "Tic-Tac-Toe Arena",
-    mode: "Turn-based multiplayer",
-    tagline: "Classic strategy with rematches and shared room code play.",
+    id: "truth-or-dare" as const,
+    name: "Truth or Dare",
+    mode: "Party room",
+    tagline: "Spin, answer, dare, and score with friends.",
   },
   {
-    id: "speed-tap" as const,
-    name: "Speed Tap Duel",
-    mode: "Real-time multiplayer",
-    tagline: "10-second tap race with synced countdown and winner reveal.",
+    id: "never-have-i-ever" as const,
+    name: "Never Have I Ever",
+    mode: "Party room",
+    tagline: "Prompt cards and live group reveal rounds.",
+  },
+  {
+    id: "one-word-story" as const,
+    name: "One Word Story",
+    mode: "Co-op creative",
+    tagline: "Everyone contributes one word at a time.",
+  },
+  {
+    id: "simple-mafia" as const,
+    name: "Simple Mafia",
+    mode: "Social deduction",
+    tagline: "Night/day cycles with basic role assignment.",
+  },
+  {
+    id: "typing-race" as const,
+    name: "Typing Race",
+    mode: "Real-time typing",
+    tagline: "Type the phrase fastest with WPM leaderboard.",
+  },
+  {
+    id: "reaction-speed-tap" as const,
+    name: "Reaction Speed Tap",
+    mode: "Reflex duel",
+    tagline: "Tap on cue and track fastest reaction time.",
+  },
+  {
+    id: "jeopardy-lite" as const,
+    name: "Jeopardy Lite",
+    mode: "Voice-style quiz board",
+    tagline: "Simple category tiles with team score tracking.",
+  },
+]
+
+const singleDeviceGames = [
+  {
+    id: "wordle",
+    name: "Wordle",
+    mode: "Instant Single-Device Games",
+    tagline: "Guess the secret five-letter word in six tries.",
+    route: "/games/wordle",
   },
 ]
 
@@ -29,10 +69,19 @@ export default function GamesPage() {
   const router = useRouter()
   const [user, setUser] = useState<{ id: string; name: string } | null>(null)
   const [busyGameId, setBusyGameId] = useState<DemoGameId | null>(null)
-  const [joinCode, setJoinCode] = useState<Record<DemoGameId, string>>({
-    "tic-tac-toe": "",
-    "speed-tap": "",
-  })
+  const initialJoinCode = useMemo(
+    () =>
+      games.reduce(
+        (acc, game) => {
+          acc[game.id] = ""
+          return acc
+        },
+        {} as Record<DemoGameId, string>
+      ),
+    []
+  )
+  const [joinCode, setJoinCode] =
+    useState<Record<DemoGameId, string>>(initialJoinCode)
   const [error, setError] = useState("")
 
   useEffect(() => {
@@ -116,16 +165,10 @@ export default function GamesPage() {
           </Link>
           <div className="flex items-center gap-2">
             <Link
-              href="/plan"
+              href="/docs"
               className="glass-surface px-4 py-2 font-mono text-xs tracking-[0.16em] uppercase"
             >
-              Plan
-            </Link>
-            <Link
-              href="/lobby"
-              className="glass-surface px-4 py-2 font-mono text-xs tracking-[0.16em] uppercase"
-            >
-              Lobby
+              Docs
             </Link>
           </div>
         </nav>
@@ -134,17 +177,14 @@ export default function GamesPage() {
       <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
         <section className="glass-base spectacle-grid space-y-3 p-6 md:p-8">
           <p className="glass-surface glass-body w-fit px-3 py-1 font-mono text-[10px] tracking-[0.25em] uppercase">
-            Functional Multiplayer Demo
-          </p>
-          <p className="w-fit rounded-full border border-rose-300/40 bg-rose-400/20 px-3 py-1 font-mono text-[10px] tracking-[0.18em] text-rose-100 uppercase">
-            New: redline mode
+            Live Multiplayer Rooms
           </p>
           <h1 className="glass-heading font-serif text-4xl leading-[0.95] tracking-tight md:text-6xl">
-            Join or Create Live Rooms
+            Join, Create, and Start Instantly
           </h1>
           <p className="glass-body max-w-4xl font-mono text-sm md:text-base">
-            Quick Match finds random players. Private Room lets you share room
-            codes with friends.
+            Quick Match finds random players. Create Room gives private codes
+            for your friends.
           </p>
           {error ? (
             <p className="font-mono text-xs text-destructive">{error}</p>
@@ -211,6 +251,33 @@ export default function GamesPage() {
               </form>
             </article>
           ))}
+        </section>
+
+        <section className="glass-base spectacle-grid space-y-4 p-6 md:p-8">
+          <p className="glass-surface glass-body w-fit px-3 py-1 font-mono text-[10px] tracking-[0.25em] uppercase">
+            Instant Single-Device Games
+          </p>
+          <div className="grid gap-4 md:grid-cols-2">
+            {singleDeviceGames.map((game) => (
+              <article key={game.id} className="chaos-card space-y-4 p-5">
+                <div className="space-y-1">
+                  <p className="glass-body font-mono text-[10px] tracking-[0.2em] uppercase">
+                    {game.mode}
+                  </p>
+                  <h2 className="glass-heading font-serif text-3xl">
+                    {game.name}
+                  </h2>
+                  <p className="glass-body font-mono text-xs">{game.tagline}</p>
+                </div>
+                <Link
+                  href={game.route}
+                  className="glass-surface inline-block border border-rose-300/35 bg-rose-500/20 px-4 py-2 font-mono text-xs tracking-[0.14em] text-rose-100 uppercase"
+                >
+                  Open Game
+                </Link>
+              </article>
+            ))}
+          </div>
         </section>
       </main>
     </div>

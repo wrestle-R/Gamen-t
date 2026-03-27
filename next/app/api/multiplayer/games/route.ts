@@ -1,22 +1,9 @@
 import { NextResponse } from "next/server"
 
+import { multiplayerGameCatalog } from "@/lib/multiplayer/store"
+
 export async function GET() {
   return NextResponse.json({
-    games: [
-      {
-        id: "tic-tac-toe",
-        name: "Tic-Tac-Toe Arena",
-        mode: "Turn-based",
-        players: 2,
-        route: "/games/tic-tac-toe",
-      },
-      {
-        id: "speed-tap",
-        name: "Speed Tap Duel",
-        mode: "Real-time",
-        players: 2,
-        route: "/games/speed-tap",
-      },
-    ],
+    games: multiplayerGameCatalog,
   })
 }

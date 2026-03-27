@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server"
 
-import { gaymerPlan } from "@/lib/gaymer-plan"
+import { gameCatalog } from "@/lib/game-catalog"
 
 export async function GET() {
   return NextResponse.json({
-    count: gaymerPlan.games.length,
-    games: gaymerPlan.games,
+    count: gameCatalog.length,
+    games: gameCatalog,
   })
 }

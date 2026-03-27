@@ -1,4 +1,13 @@
-export type DemoGameId = "tic-tac-toe" | "speed-tap"
+export type DemoGameId =
+  | "tic-tac-toe"
+  | "speed-tap"
+  | "truth-or-dare"
+  | "never-have-i-ever"
+  | "one-word-story"
+  | "simple-mafia"
+  | "typing-race"
+  | "reaction-speed-tap"
+  | "jeopardy-lite"
 
 export type DemoRoomSnapshot = {
   code: string

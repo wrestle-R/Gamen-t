@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { gameById } from "@/lib/gaymer-plan"
+import { gameById } from "@/lib/game-catalog"
 
 export async function GET(
   _request: Request,

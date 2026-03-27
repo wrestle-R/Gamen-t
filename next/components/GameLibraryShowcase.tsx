@@ -1,7 +1,7 @@
 import Link from "next/link"
 
 import { HugeiconsIcon } from "@hugeicons/react"
-import { gaymerPlan } from "@/lib/gaymer-plan"
+import { gameCatalog } from "@/lib/game-catalog"
 import {
   AiGameIcon,
   Joystick01Icon,
@@ -25,11 +25,11 @@ const iconByIndex = [
 ] as const
 
 export function GameLibraryShowcase() {
-  const games = gaymerPlan.games.map((game, index) => ({
+  const games = gameCatalog.map((game, index) => ({
     icon: iconByIndex[index % iconByIndex.length],
     name: game.name,
     blurb: game.tagline,
-    status: game.status,
+    status: game.mode,
   }))
 
   return (
@@ -79,7 +79,7 @@ export function GameLibraryShowcase() {
                 {game.name}
               </h3>
               <p className="glass-body font-mono text-xs tracking-[0.12em] uppercase">
-                {game.status} mode
+                {game.status}
               </p>
               <p className="glass-body/90 font-mono text-xs">{game.blurb}</p>
             </div>
@@ -89,10 +89,16 @@ export function GameLibraryShowcase() {
 
       <div className="flex flex-wrap gap-3">
         <Link
-          href="/plan"
+          href="/docs"
           className="glass-surface px-4 py-2 font-mono text-xs tracking-[0.16em] uppercase"
         >
-          Full Plan
+          Game Docs
+        </Link>
+        <Link
+          href="/games/wordle"
+          className="glass-surface px-4 py-2 font-mono text-xs tracking-[0.16em] uppercase"
+        >
+          Wordle
         </Link>
       </div>
     </section>

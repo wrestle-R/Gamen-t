@@ -27,10 +27,10 @@ export default function Page() {
           </p>
           <div className="flex items-center gap-2">
             <Link
-              href="/plan"
+              href="/docs"
               className="glass-surface px-4 py-2 font-mono text-xs tracking-[0.18em] uppercase transition-transform hover:-translate-y-0.5 hover:bg-card/35"
             >
-              Master Plan
+              Docs
             </Link>
             <Link
               href="/login"
@@ -74,10 +74,10 @@ export default function Page() {
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
               <Link
-                href="/plan"
+                href="/docs"
                 className="glass-surface px-6 py-3 font-mono text-xs tracking-[0.18em] uppercase transition-transform hover:-translate-y-0.5 hover:bg-card/35"
               >
-                View Full Plan
+                View Docs
               </Link>
               <Link
                 href="/games"

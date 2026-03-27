@@ -4,6 +4,7 @@ import {
   applyAction,
   createRoom,
   getRoom,
+  isSupportedGameId,
   joinRoom,
   quickMatch,
   snapshot,
@@ -22,7 +23,7 @@ type RequestBody = {
 }
 
 function isGameId(value: string | undefined): value is GameId {
-  return value === "tic-tac-toe" || value === "speed-tap"
+  return isSupportedGameId(value)
 }
 
 function normalizeId(value: string | undefined) {
