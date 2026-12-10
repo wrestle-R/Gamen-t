@@ -38,6 +38,9 @@ export function GameShell({
   async function copyInvite() {
     const url = new URL(`/games/${gameId}`, window.location.origin)
     url.searchParams.set("room", roomCode)
+    if (url.hostname === "10.0.2.2" && document.documentElement.dataset.gamentNative === "true") {
+      url.hostname = "127.0.0.1"
+    }
 
     try {
       await navigator.clipboard.writeText(url.href)
