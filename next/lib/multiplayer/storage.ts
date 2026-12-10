@@ -48,27 +48,32 @@ export async function withRoomState<T>(
   await schema
 
   for (let attempt = 0; attempt < 5; attempt++) {
-    const [saved] = await sql<{ version: number; rooms: Room[] }[]>`
+    const [saved] = await sql<{ version: number; rooms: Room[] | string }[]>`
       select version, rooms from gament_room_state where game_id = ${gameId}
     `
-    const before = JSON.stringify(saved?.rooms ?? [])
+    // Read rows written by the first deployment, which encoded JSON as a string.
+    const stored: Room[] =
+      typeof saved?.rooms === "string"
+        ? JSON.parse(saved.rooms)
+        : (saved?.rooms ?? [])
+    const before = JSON.stringify(stored)
     const rooms = new Map(
-      saved?.rooms.map((room) => [`${room.gameId}:${room.code}`, room])
+      stored.map((room) => [`${room.gameId}:${room.code}`, room])
     )
     const result = run(rooms)
     const after = JSON.stringify([...rooms.values()])
-    if (after === before) return result
+    if (after === before && typeof saved?.rooms !== "string") return result
 
     const committed = saved
       ? await sql`
           update gament_room_state
-          set rooms = ${after}::jsonb, version = version + 1
+          set rooms = ${after}::text::jsonb, version = version + 1
           where game_id = ${gameId} and version = ${saved.version}
           returning version
         `
       : await sql`
           insert into gament_room_state (game_id, version, rooms)
-          values (${gameId}, 1, ${after}::jsonb)
+          values (${gameId}, 1, ${after}::text::jsonb)
           on conflict (game_id) do nothing
           returning version
         `

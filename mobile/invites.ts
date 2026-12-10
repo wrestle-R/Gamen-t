@@ -8,7 +8,8 @@ export function configuredOrigin(value: string) {
   try {
     const url = new URL(value);
     if (
-      !["http:", "https:"].includes(url.protocol) ||
+      (url.protocol !== "https:" &&
+        (url.protocol !== "http:" || !localHosts.has(url.hostname))) ||
       url.username ||
       url.password ||
       url.pathname !== "/" ||

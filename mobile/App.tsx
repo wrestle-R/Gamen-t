@@ -44,7 +44,8 @@ import {
 
 const localHost = Platform.OS === "android" ? "10.0.2.2" : "127.0.0.1";
 const gameOrigin = configuredOrigin(
-  process.env.EXPO_PUBLIC_GAMENT_URL || `http://${localHost}:3211`,
+  process.env.EXPO_PUBLIC_GAMENT_URL ||
+    (__DEV__ ? `http://${localHost}:3211` : "https://gament-rho.vercel.app"),
 );
 const arcadeMessage = "gament:arcade";
 const gameLoadLimitMs = 12_000;

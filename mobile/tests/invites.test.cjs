@@ -35,8 +35,10 @@ test("invites must name a multiplayer game on the configured server", () => {
   ]) assert.equal(parseInvite(url, origin), null, url)
 })
 
-test("server configuration must be an origin", () => {
+test("server configuration must be an HTTPS origin or local development origin", () => {
   assert.equal(configuredOrigin(origin + "/"), origin)
+  assert.equal(configuredOrigin("https://games.example"), "https://games.example")
+  assert.equal(configuredOrigin("http://games.example"), null)
   assert.equal(configuredOrigin(origin + "/games"), null)
   assert.equal(configuredOrigin(origin + "?room=AB12CD"), null)
   assert.equal(configuredOrigin(origin + "#games"), null)

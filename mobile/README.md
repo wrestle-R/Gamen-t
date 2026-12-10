@@ -1,6 +1,6 @@
 # Gamen’t mobile
 
-The Expo app has a native arcade, room and solo filters, and an invite form. It opens games on the local Gamen’t web server so emulator and browser guests can play together.
+The Expo app has a native arcade, room and solo filters, and an invite form. Release bundles open [the hosted arcade](https://gament-rho.vercel.app) so app and browser guests can play together. Development uses the local web server by default.
 
 ## Run on the Android emulator
 
