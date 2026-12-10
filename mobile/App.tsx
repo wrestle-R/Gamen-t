@@ -17,21 +17,11 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
 import { WebView } from "react-native-webview"
 
-import { findGame, gameCatalog, roomGames, type CatalogGame } from "../next/lib/game-catalog"
+import { gameCatalog, roomGames, type CatalogGame } from "../next/lib/game-catalog"
+
+import { configuredOrigin, parseInvite, type GameScreen } from "./invites"
 
 const localHost = Platform.OS === "android" ? "10.0.2.2" : "127.0.0.1"
-const loopbackHosts = ["localhost", "127.0.0.1", "10.0.2.2", "[::1]"]
-
-function configuredOrigin(value: string) {
-  try {
-    const url = new URL(value)
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.pathname !== "/") return null
-    return url.origin
-  } catch {
-    return null
-  }
-}
-
 const gameOrigin = configuredOrigin(process.env.EXPO_PUBLIC_GAMENT_URL || `http://${localHost}:3211`)
 const arcadeMessage = "gament:arcade"
 const navigationBridge = `
@@ -49,7 +39,6 @@ const navigationBridge = `
 const tabs = ["All games", "Rooms", "Solo"] as const
 
 type Tab = (typeof tabs)[number]
-type GameScreen = { title: string; path: string }
 
 const marks: Record<string, string> = {
   "truth-or-dare": "?!",
@@ -62,29 +51,6 @@ const marks: Record<string, string> = {
   "tic-tac-toe": "×○",
   "speed-tap": "»",
   wordle: "W",
-}
-
-function parseInvite(value: string): GameScreen | null {
-  try {
-    const url = new URL(value.trim())
-    if (!gameOrigin) return null
-    const origin = new URL(gameOrigin)
-    const deepLink = url.protocol === "gament:"
-    const sameLocalServer = url.port === origin.port && url.protocol === origin.protocol
-      && loopbackHosts.includes(url.hostname) && loopbackHosts.includes(origin.hostname)
-    if (!deepLink && url.origin !== origin.origin && !sameLocalServer) return null
-    const pathname = deepLink && url.hostname === "games" ? `/games${url.pathname}` : url.pathname
-    const [, gameId] = /^\/games\/([a-z-]+)\/?$/.exec(pathname) ?? []
-    const game = findGame(gameId)
-    const room = url.searchParams.get("room")?.trim().toUpperCase()
-    if (!["http:", "https:", "gament:"].includes(url.protocol) || game?.mode !== "multiplayer" || !room || !/^[A-Z0-9]{6}$/.test(room)) {
-      return null
-    }
-
-    return { title: game.name, path: `${game.route}?room=${room}` }
-  } catch {
-    return null
-  }
 }
 
 function GlassButton({
@@ -156,7 +122,7 @@ function Arcade() {
 
   useEffect(() => {
     function followInvite(url: string) {
-      const next = parseInvite(url)
+      const next = parseInvite(url, gameOrigin, __DEV__)
       if (next) openGame(next)
     }
 
@@ -181,9 +147,9 @@ function Arcade() {
   }, [pageError, screen])
 
   function submitInvite() {
-    const next = parseInvite(invite)
+    const next = parseInvite(invite, gameOrigin, __DEV__)
     if (!next) {
-      setInviteError("Paste a Gamen’t invite from this game server.")
+      setInviteError(gameOrigin ? "Paste a Gamen’t invite from this game server." : "Check the server URL in the mobile app’s settings file.")
       return
     }
 
