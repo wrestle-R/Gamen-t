@@ -3,6 +3,7 @@ import Link from "next/link"
 import { docsCatalog } from "@/lib/docs-data"
 
 const multiplayerGames = docsCatalog.multiplayer.map((game) => ({
+  route: game.route,
   category: game.category,
   name: game.name,
   rules: [
@@ -14,6 +15,7 @@ const multiplayerGames = docsCatalog.multiplayer.map((game) => ({
 }))
 
 const singleDeviceGames = docsCatalog.singleDevice.map((game) => ({
+  route: game.route,
   category: game.category,
   name: game.name,
   rules: [
@@ -34,7 +36,7 @@ const detailedOverrides: Record<string, string[]> = {
   "Never Have I Ever": [
     "Start in a shared room.",
     "Current player draws one statement.",
-    "Discuss and reveal, then pass turn.",
+    "Each player responds privately. Reveal the group tally, then pass the turn.",
     "No harassment, no personal targeting.",
   ],
   "One Word Story": [
@@ -45,9 +47,9 @@ const detailedOverrides: Record<string, string[]> = {
   ],
   "Simple Mafia": [
     "Use 3 to 8 players for best results.",
-    "Start game to assign roles and begin cycles.",
-    "Night votes and day votes are room actions.",
-    "Play fair: no external role reveals.",
+    "The host starts the round. Your role is shown only to you.",
+    "Mafia chooses a target at night. Living players vote by day.",
+    "A tied day vote skips elimination. With three players, the first round starts by day.",
   ],
   "Typing Race": [
     "Two players ready up to begin countdown.",
@@ -62,21 +64,35 @@ const detailedOverrides: Record<string, string[]> = {
     "Use reset to run another round.",
   ],
   "Jeopardy Lite": [
-    "Start in a room and load a question.",
-    "Submit one answer per active clue.",
-    "Correct answers add score.",
-    "Respect team play and avoid answer spam.",
+    "The host opens a clue. Each player can submit one answer.",
+    "The first correct answer earns the clue’s points.",
+    "The host can reveal an unanswered clue and start a replay after the last clue.",
+  ],
+  "Tic-Tac-Toe Arena": [
+    "Take turns placing X or O into an open square.",
+    "Connect three marks in a row, column, or diagonal to win.",
+    "Both players can request a rematch after the board ends.",
+  ],
+  "Speed Tap Duel": [
+    "Both players ready up to start the countdown.",
+    "Tap as many times as you can during the ten-second round.",
+    "The player with the most taps wins.",
   ],
   Wordle: [
     "Single-device mode only.",
     "Guess the five-letter word in six tries.",
     "Color hints indicate match quality.",
-    "One daily puzzle cadence can be simulated in app flow.",
+    "Start a new puzzle whenever you like.",
   ],
 }
 
 const withRules = (
-  items: Array<{ category: string; name: string; rules: string[] }>
+  items: Array<{
+    route: string
+    category: string
+    name: string
+    rules: string[]
+  }>
 ) =>
   items.map((item) => ({
     ...item,
@@ -145,6 +161,12 @@ export default function DocsPage() {
                     </li>
                   ))}
                 </ul>
+                <Link
+                  href={game.route}
+                  className="glass-surface inline-block px-4 py-2 font-mono text-xs"
+                >
+                  Play {game.name}
+                </Link>
               </article>
             ))}
           </div>
@@ -170,6 +192,12 @@ export default function DocsPage() {
                     </li>
                   ))}
                 </ul>
+                <Link
+                  href={game.route}
+                  className="glass-surface inline-block px-4 py-2 font-mono text-xs"
+                >
+                  Play {game.name}
+                </Link>
               </article>
             ))}
           </div>
