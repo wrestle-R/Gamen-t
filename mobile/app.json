@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Gamen't",
+    "slug": "gament",
+    "scheme": "gament",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#101423",
+    "android": {
+      "package": "com.gament.arcade"
+    },
+    "ios": {
+      "bundleIdentifier": "com.gament.arcade"
+    }
+  }
+}
