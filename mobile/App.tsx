@@ -18,7 +18,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
 import { WebView } from "react-native-webview"
 
-import { gameCatalog, roomGames, type CatalogGame } from "../next/lib/game-catalog"
+import { findGame, gameCatalog, roomGames, type CatalogGame } from "../next/lib/game-catalog"
 
 import { configuredOrigin, parseInvite, validateInvite, type GameScreen } from "./invites"
 
@@ -123,6 +123,9 @@ function Arcade() {
   const [inviteError, setInviteError] = useState("")
   const [pageError, setPageError] = useState(false)
   const [pageKey, setPageKey] = useState(0)
+  const [pageTitle, setPageTitle] = useState("")
+  const [retryUrl, setRetryUrl] = useState<string | null>(null)
+  const currentUrl = useRef<string | null>(null)
   const arcadeScroll = useRef<ScrollView>(null)
   const webview = useRef<WebView>(null)
   const webCanGoBack = useRef(false)
@@ -137,6 +140,9 @@ function Arcade() {
     closeInvite()
     setPageError(false)
     setPageKey((value) => value + 1)
+    currentUrl.current = null
+    setPageTitle(next.title)
+    setRetryUrl(null)
     webCanGoBack.current = false
     setScreen(next)
   }, [closeInvite])
@@ -204,7 +210,7 @@ function Arcade() {
               <GlassButton label="Back to arcade" onPress={() => setScreen(null)}>
                 <Text style={styles.buttonText} maxFontSizeMultiplier={1.3} numberOfLines={1}>‹ Arcade</Text>
               </GlassButton>
-              <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.webTitle}>{screen.title}</Text>
+              <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.webTitle}>{pageTitle}</Text>
             </View>
             {!gameOrigin || pageError ? (
               <View style={styles.empty}>
@@ -215,6 +221,7 @@ function Arcade() {
                 {gameOrigin && <GlassButton
                   label="Retry"
                   onPress={() => {
+                    setRetryUrl(currentUrl.current)
                     setPageKey((value) => value + 1)
                     setPageError(false)
                   }}
@@ -224,7 +231,7 @@ function Arcade() {
               <WebView
                 ref={webview}
                 key={`${screen.path}:${pageKey}`}
-                source={{ uri: new URL(screen.path, gameOrigin).href }}
+                source={{ uri: retryUrl ?? new URL(screen.path, gameOrigin).href }}
                 originWhitelist={["*"]}
                 setSupportMultipleWindows={false}
                 injectedJavaScript={navigationBridge}
@@ -239,8 +246,17 @@ function Arcade() {
                   }
                 }}
                 onNavigationStateChange={({ canGoBack, url }) => {
+                  if (!url.startsWith(`${gameOrigin}/`)) return
+                  const page = new URL(url)
+                  if (page.pathname === "/games") {
+                    setScreen(null)
+                    return
+                  }
+                  currentUrl.current = url
                   webCanGoBack.current = canGoBack
-                  if (url === new URL("/games", gameOrigin).href) setScreen(null)
+                  const game = findGame(page.pathname.replace(/^\/games\//, ""))
+                  setPageTitle(game?.name ?? (page.pathname === "/docs" ? "Game rules"
+                    : page.pathname === "/victory" ? "Victory" : screen.title))
                 }}
                 onError={() => setPageError(true)}
                 onHttpError={({ nativeEvent }) => {
