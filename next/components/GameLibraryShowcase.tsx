@@ -26,6 +26,7 @@ const iconByIndex = [
 
 export function GameLibraryShowcase() {
   const games = gameCatalog.map((game, index) => ({
+    route: game.route,
     icon: iconByIndex[index % iconByIndex.length],
     name: game.name,
     blurb: game.tagline,
@@ -58,9 +59,10 @@ export function GameLibraryShowcase() {
 
       <div className="chaos-track -mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-4">
         {games.map((game, index) => (
-          <article
+          <Link
+            href={game.route}
             key={game.name}
-            className="chaos-card group relative flex min-h-56 min-w-[17rem] snap-start flex-col justify-between p-5 md:min-w-[19rem]"
+            className="chaos-card group relative flex min-h-56 min-w-[min(17rem,100%)] snap-start flex-col justify-between p-5 md:min-w-[19rem]"
           >
             <div className="mb-5 flex items-start justify-between gap-3">
               <span className="glass-surface glass-body px-2 py-1 font-mono text-[10px] tracking-[0.18em] uppercase">
@@ -81,9 +83,9 @@ export function GameLibraryShowcase() {
               <p className="glass-body font-mono text-xs tracking-[0.12em] uppercase">
                 {game.status}
               </p>
-              <p className="glass-body/90 font-mono text-xs">{game.blurb}</p>
+              <p className="glass-body font-mono text-xs">{game.blurb}</p>
             </div>
-          </article>
+          </Link>
         ))}
       </div>
 

@@ -1,4 +1,6 @@
 import Link from "next/link"
+
+import { roomGames } from "@/lib/game-catalog"
 import { GameLibraryShowcase } from "@/components/GameLibraryShowcase"
 
 export default function Page() {
@@ -21,34 +23,28 @@ export default function Page() {
       </div>
 
       <header className="relative z-10 mx-4 mt-2 lg:mx-8">
-        <nav className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
+        <nav className="mx-auto flex min-h-16 w-full max-w-7xl flex-wrap items-center justify-between gap-2 py-2 sm:px-4 md:px-8">
           <p className="glass-heading font-mono text-lg font-bold tracking-[0.08em]">
             Gamen&apos;t
           </p>
           <div className="flex items-center gap-2">
             <Link
               href="/docs"
-              className="glass-surface px-4 py-2 font-mono text-xs tracking-[0.18em] uppercase transition-transform hover:-translate-y-0.5 hover:bg-card/35"
+              className="glass-surface px-2.5 py-2 font-mono text-xs tracking-[0.18em] whitespace-nowrap uppercase transition-transform hover:-translate-y-0.5 hover:bg-card/35 sm:px-4"
             >
               Docs
             </Link>
             <Link
               href="/login"
-              className="glass-surface px-4 py-2 font-mono text-xs tracking-[0.18em] uppercase transition-transform hover:-translate-y-0.5 hover:bg-card/35"
+              className="glass-surface px-2.5 py-2 font-mono text-xs tracking-[0.18em] whitespace-nowrap uppercase transition-transform hover:-translate-y-0.5 hover:bg-card/35 sm:px-4"
             >
               Login
             </Link>
             <Link
-              href="/register"
-              className="glass-surface px-4 py-2 font-mono text-xs font-semibold tracking-[0.18em] text-foreground uppercase shadow-md transition-transform hover:-translate-y-0.5 hover:bg-card/45 hover:shadow-lg"
+              href="/games"
+              className="glass-surface px-2.5 py-2 font-mono text-xs font-semibold tracking-[0.18em] whitespace-nowrap text-foreground uppercase shadow-md transition-transform hover:-translate-y-0.5 hover:bg-card/45 hover:shadow-lg sm:px-4"
             >
               Play Now
-            </Link>
-            <Link
-              href="/games"
-              className="glass-surface px-4 py-2 font-mono text-xs tracking-[0.18em] uppercase transition-transform hover:-translate-y-0.5 hover:bg-card/35"
-            >
-              Multiplayer
             </Link>
           </div>
         </nav>
@@ -56,10 +52,6 @@ export default function Page() {
 
       <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
         <section className="glass-base relative grid gap-6 overflow-hidden p-6 md:grid-cols-[1.4fr_1fr] md:p-8">
-          <div
-            className="liquid-glass-blob absolute -top-16 -right-16 h-44 w-44 opacity-70"
-            style={{ animationDelay: "-2s" }}
-          />
           <div className="space-y-5">
             <p className="glass-body font-mono text-xs tracking-[0.2em] uppercase">
               Browser Party Platform
@@ -81,13 +73,7 @@ export default function Page() {
               </Link>
               <Link
                 href="/games"
-                className="glass-surface px-6 py-3 font-mono text-xs tracking-[0.18em] uppercase transition-transform hover:-translate-y-0.5 hover:bg-card/35"
-              >
-                Play Multiplayer
-              </Link>
-              <Link
-                href="/register"
-                className="glass-surface px-6 py-3 font-mono text-xs font-semibold tracking-[0.18em] text-foreground uppercase transition-transform hover:-translate-y-0.5 hover:bg-card/45"
+                className="glass-surface glass-action px-6 py-3 font-mono text-xs font-semibold tracking-[0.18em] text-foreground uppercase transition-transform hover:-translate-y-0.5 hover:bg-card/45"
               >
                 Start Playing
               </Link>
@@ -102,7 +88,9 @@ export default function Page() {
 
           <div className="grid grid-cols-2 gap-3 self-end">
             <div className="glass-mid p-4 transition-transform hover:-translate-y-0.5">
-              <p className="glass-heading font-serif text-3xl">8+</p>
+              <p className="glass-heading font-serif text-3xl">
+                {roomGames.length}
+              </p>
               <p className="glass-body mt-1 font-mono text-xs tracking-wider uppercase">
                 Multiplayer Games
               </p>
@@ -128,9 +116,7 @@ export default function Page() {
           </div>
         </section>
 
-        <div className="hidden w-full md:block">
-          <GameLibraryShowcase />
-        </div>
+        <GameLibraryShowcase />
       </main>
 
       <footer className="relative z-10 mx-4 mt-auto mb-2 lg:mx-8">
