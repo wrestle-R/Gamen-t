@@ -25,6 +25,8 @@ import { configuredOrigin, parseInvite, validateInvite, type GameScreen } from "
 const localHost = Platform.OS === "android" ? "10.0.2.2" : "127.0.0.1"
 const gameOrigin = configuredOrigin(process.env.EXPO_PUBLIC_GAMENT_URL || `http://${localHost}:3211`)
 const arcadeMessage = "gament:arcade"
+const gameLoadLimitMs = 12_000
+type PageError = "load" | "timeout" | "renderer"
 const navigationBridge = `
   document.documentElement.dataset.gamentNative = "true";
   document.addEventListener("click", function (event) {
@@ -121,14 +123,36 @@ function Arcade() {
   const [inviteOpen, setInviteOpen] = useState(false)
   const [invite, setInvite] = useState("")
   const [inviteError, setInviteError] = useState("")
-  const [pageError, setPageError] = useState(false)
+  const [pageError, setPageError] = useState<PageError | null>(null)
   const [pageKey, setPageKey] = useState(0)
   const [pageTitle, setPageTitle] = useState("")
   const [retryUrl, setRetryUrl] = useState<string | null>(null)
   const currentUrl = useRef<string | null>(null)
+  const activeAttempt = useRef(0)
+  const settledAttempt = useRef(-1)
+  const loadWatchdog = useRef<ReturnType<typeof setTimeout> | null>(null)
   const arcadeScroll = useRef<ScrollView>(null)
   const webview = useRef<WebView>(null)
   const webCanGoBack = useRef(false)
+
+  const stopWatchdog = useCallback(() => {
+    if (loadWatchdog.current) clearTimeout(loadWatchdog.current)
+    loadWatchdog.current = null
+  }, [])
+
+  const beginPage = useCallback(() => {
+    stopWatchdog()
+    setPageError(null)
+    activeAttempt.current += 1
+    setPageKey(activeAttempt.current)
+    webCanGoBack.current = false
+  }, [stopWatchdog])
+
+  const closeGame = useCallback(() => {
+    stopWatchdog()
+    activeAttempt.current += 1
+    setScreen(null)
+  }, [stopWatchdog])
 
   const closeInvite = useCallback(() => {
     Keyboard.dismiss()
@@ -138,14 +162,34 @@ function Arcade() {
 
   const openGame = useCallback((next: GameScreen) => {
     closeInvite()
-    setPageError(false)
-    setPageKey((value) => value + 1)
+    beginPage()
     currentUrl.current = null
     setPageTitle(next.title)
     setRetryUrl(null)
     webCanGoBack.current = false
     setScreen(next)
-  }, [closeInvite])
+  }, [beginPage, closeInvite])
+
+  useEffect(() => {
+    if (!screen || !gameOrigin || pageError || settledAttempt.current === pageKey) return
+    loadWatchdog.current = setTimeout(() => {
+      if (pageKey === activeAttempt.current) setPageError("timeout")
+    }, gameLoadLimitMs)
+    return stopWatchdog
+  }, [screen, pageError, pageKey, stopWatchdog])
+
+  function finishLoading() {
+    if (pageKey !== activeAttempt.current) return false
+    settledAttempt.current = pageKey
+    stopWatchdog()
+    return true
+  }
+
+  function failPage(reason: PageError, url?: string) {
+    if (!finishLoading()) return
+    if (gameOrigin && url?.startsWith(`${gameOrigin}/`)) currentUrl.current = url
+    setPageError(reason)
+  }
 
   useEffect(() => {
     let active = true
@@ -180,12 +224,12 @@ function Arcade() {
       if (webCanGoBack.current && !pageError) {
         webview.current?.goBack()
       } else {
-        setScreen(null)
+        closeGame()
       }
       return true
     })
     return () => back.remove()
-  }, [closeInvite, inviteOpen, pageError, screen])
+  }, [closeGame, closeInvite, inviteOpen, pageError, screen])
 
   function submitInvite() {
     const result = validateInvite(invite, gameOrigin, __DEV__)
@@ -207,14 +251,16 @@ function Arcade() {
         {screen ? (
           <>
             <View style={styles.webHeader}>
-              <GlassButton label="Back to arcade" onPress={() => setScreen(null)}>
+              <GlassButton label="Back to arcade" onPress={closeGame}>
                 <Text style={styles.buttonText} maxFontSizeMultiplier={1.3} numberOfLines={1}>‹ Arcade</Text>
               </GlassButton>
               <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.webTitle}>{pageTitle}</Text>
             </View>
             {!gameOrigin || pageError ? (
               <View style={styles.empty}>
-                <Text accessibilityRole="header" style={styles.cardTitle}>Game server unavailable</Text>
+                <Text accessibilityRole="header" style={styles.cardTitle}>
+                  {pageError === "timeout" ? "The game took too long to load" : pageError === "renderer" ? "The game closed unexpectedly" : "Game server unavailable"}
+                </Text>
                 <Text style={styles.cardDetail}>
                   {gameOrigin ? "Check that the Gamen’t web server is running, then try again." : "Check the server URL in the mobile app’s settings file."}
                 </Text>
@@ -222,8 +268,7 @@ function Arcade() {
                   label="Retry"
                   onPress={() => {
                     setRetryUrl(currentUrl.current)
-                    setPageKey((value) => value + 1)
-                    setPageError(false)
+                    beginPage()
                   }}
                 />}
               </View>
@@ -236,7 +281,7 @@ function Arcade() {
                 setSupportMultipleWindows={false}
                 injectedJavaScript={navigationBridge}
                 onMessage={({ nativeEvent }) => {
-                  if (nativeEvent.data === arcadeMessage) setScreen(null)
+                  if (nativeEvent.data === arcadeMessage && pageKey === activeAttempt.current) closeGame()
                 }}
                 onShouldStartLoadWithRequest={({ url }) => {
                   try {
@@ -246,10 +291,10 @@ function Arcade() {
                   }
                 }}
                 onNavigationStateChange={({ canGoBack, url }) => {
-                  if (!url.startsWith(`${gameOrigin}/`)) return
+                  if (pageKey !== activeAttempt.current || !url.startsWith(`${gameOrigin}/`)) return
                   const page = new URL(url)
                   if (page.pathname === "/games") {
-                    setScreen(null)
+                    closeGame()
                     return
                   }
                   currentUrl.current = url
@@ -258,10 +303,12 @@ function Arcade() {
                   setPageTitle(game?.name ?? (page.pathname === "/docs" ? "Game rules"
                     : page.pathname === "/victory" ? "Victory" : screen.title))
                 }}
-                onError={() => setPageError(true)}
+                onLoadEnd={finishLoading}
+                onError={({ nativeEvent }) => failPage("load", nativeEvent.url)}
                 onHttpError={({ nativeEvent }) => {
-                  if (nativeEvent.url === new URL(screen.path, gameOrigin).href) setPageError(true)
+                  if (nativeEvent.url.startsWith(`${gameOrigin}/`)) failPage("load", nativeEvent.url)
                 }}
+                onRenderProcessGone={() => failPage("renderer")}
                 startInLoadingState
                 renderLoading={() => (
                   <View accessibilityLabel="Loading game" style={styles.loading}>
