@@ -11,7 +11,6 @@ export default function OneWordStoryPage() {
     <Suspense fallback={null}>
       <MultiplayerRoomClient
         gameId="one-word-story"
-        gamePath="/games/one-word-story"
         title="One Word Story"
         subtitle="Build one shared story, one turn and one word at a time"
       />

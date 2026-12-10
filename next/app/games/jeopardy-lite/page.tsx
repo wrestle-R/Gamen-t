@@ -11,7 +11,6 @@ export default function JeopardyLitePage() {
     <Suspense fallback={null}>
       <MultiplayerRoomClient
         gameId="jeopardy-lite"
-        gamePath="/games/jeopardy-lite"
         title="Jeopardy Lite"
         subtitle="Fast multiplayer trivia rounds with room scoring"
       />

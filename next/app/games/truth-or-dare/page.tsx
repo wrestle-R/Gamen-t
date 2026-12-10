@@ -11,7 +11,6 @@ export default function TruthOrDarePage() {
     <Suspense fallback={null}>
       <MultiplayerRoomClient
         gameId="truth-or-dare"
-        gamePath="/games/truth-or-dare"
         title="Truth or Dare"
         subtitle="Room-based party prompts with rotating turns"
       />

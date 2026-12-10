@@ -11,7 +11,6 @@ export default function NeverHaveIEverPage() {
     <Suspense fallback={null}>
       <MultiplayerRoomClient
         gameId="never-have-i-ever"
-        gamePath="/games/never-have-i-ever"
         title="Never Have I Ever"
         subtitle="Draw statements and rotate turns in your room"
       />

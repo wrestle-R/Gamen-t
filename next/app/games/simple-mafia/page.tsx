@@ -11,7 +11,6 @@ export default function SimpleMafiaPage() {
     <Suspense fallback={null}>
       <MultiplayerRoomClient
         gameId="simple-mafia"
-        gamePath="/games/simple-mafia"
         title="Simple Mafia"
         subtitle="Quick social deduction rounds in private or random rooms"
       />

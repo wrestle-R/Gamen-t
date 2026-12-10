@@ -1,13 +1,8 @@
-export type GameId =
-  | "tic-tac-toe"
-  | "speed-tap"
-  | "truth-or-dare"
-  | "never-have-i-ever"
-  | "one-word-story"
-  | "simple-mafia"
-  | "typing-race"
-  | "reaction-speed-tap"
-  | "jeopardy-lite"
+import { randomInt, randomUUID } from "node:crypto"
+
+import { roomGames, type RoomGameId } from "../game-catalog"
+
+export type GameId = RoomGameId
 
 type RoomPlayer = {
   id: string
@@ -26,7 +21,7 @@ type TicTacToeState = {
   rematchVotes: Record<string, boolean>
 }
 
-type SpeedTapState = {
+export type SpeedTapState = {
   phase: "waiting" | "countdown" | "live" | "finished"
   ready: Record<string, boolean>
   scores: Record<string, number>
@@ -36,24 +31,25 @@ type SpeedTapState = {
   winnerId: string | null
 }
 
-type TypingRaceState = {
+export type TypingRaceState = {
   phase: "waiting" | "countdown" | "live" | "finished"
   prompt: string
   ready: Record<string, boolean>
   progress: Record<string, number>
   finishedAt: Record<string, number>
+  wordsPerMinute: Record<string, number>
   countdownStartAt: number | null
   liveStartAt: number | null
   winnerId: string | null
 }
 
-type ReactionSpeedTapState = {
+export type ReactionSpeedTapState = {
   phase: "waiting" | "armed" | "live" | "finished"
   ready: Record<string, boolean>
   armedAt: number | null
   liveAt: number | null
   attempts: Record<string, number>
-  reactionMs: Record<string, number>
+  reactionMs: Record<string, number | null>
   winnerId: string | null
 }
 
@@ -74,6 +70,8 @@ type NeverHaveIEverState = {
   phase: "waiting" | "playing"
   turnPlayerId: string | null
   currentStatement: string | null
+  responses: Record<string, boolean>
+  revealed: boolean
 }
 
 type SimpleMafiaState = {
@@ -82,7 +80,6 @@ type SimpleMafiaState = {
   round: number
   roles: Record<string, "mafia" | "villager">
   alive: Record<string, boolean>
-  nightVotes: Record<string, string>
   dayVotes: Record<string, string>
   winner: "mafia" | "villagers" | null
 }
@@ -90,6 +87,9 @@ type SimpleMafiaState = {
 type JeopardyLiteState = {
   phase: "waiting" | "playing" | "finished"
   currentQuestionId: string | null
+  questionKey: string | null
+  attempted: Record<string, boolean>
+  lastResult: { answer: string; playerId: string | null; points: number } | null
   scores: Record<string, number>
   answered: Record<string, boolean>
 }
@@ -108,15 +108,23 @@ type GameState =
 type Room = {
   code: string
   gameId: GameId
+  visibility: "private" | "public"
   players: RoomPlayer[]
   createdAt: number
   updatedAt: number
   state: GameState
 }
 
+type RoomResult =
+  | { room: Room; error?: never }
+  | { error: string; room?: never }
+
 const MAX_PLAYERS = 2
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000
 const PLAYER_STALE_MS = 90 * 1000
+const SPEED_TAP_GRACE_MS = 750
+const TYPING_LIMIT_MS = 60_000
+const REACTION_LIMIT_MS = 5_000
 
 const store = globalThis as typeof globalThis & {
   __gaymerRooms?: Map<string, Room>
@@ -124,18 +132,6 @@ const store = globalThis as typeof globalThis & {
 
 const rooms = store.__gaymerRooms ?? new Map<string, Room>()
 store.__gaymerRooms = rooms
-
-const GAME_IDS: GameId[] = [
-  "tic-tac-toe",
-  "speed-tap",
-  "truth-or-dare",
-  "never-have-i-ever",
-  "one-word-story",
-  "simple-mafia",
-  "typing-race",
-  "reaction-speed-tap",
-  "jeopardy-lite",
-]
 
 const TRUTH_PROMPTS = [
   "What is your most embarrassing gaming moment?",
@@ -182,16 +178,19 @@ function key(gameId: GameId, roomCode: string) {
 }
 
 function randomCode() {
-  return Math.random().toString(36).slice(2, 8).toUpperCase()
+  return randomInt(36 ** 6)
+    .toString(36)
+    .padStart(6, "0")
+    .toUpperCase()
 }
 
 function pickOne<T>(values: T[]): T {
   return values[Math.floor(Math.random() * values.length)]
 }
 
-function nextRoomCode(gameId: GameId) {
+function nextRoomCode() {
   let code = randomCode()
-  while (rooms.has(key(gameId, code))) {
+  while ([...rooms.values()].some((room) => room.code === code)) {
     code = randomCode()
   }
   return code
@@ -230,20 +229,46 @@ function prune() {
   const current = now()
 
   rooms.forEach((room, roomKey) => {
-    if (current - room.updatedAt > ROOM_TTL_MS) {
-      rooms.delete(roomKey)
-      return
-    }
-
-    room.players = room.players.filter(
+    const active = room.players.filter(
       (player) => current - player.lastSeenAt < PLAYER_STALE_MS
     )
-    if (room.players.length === 0) {
+    if (!active.length || current - room.updatedAt >= ROOM_TTL_MS) {
       rooms.delete(roomKey)
       return
     }
+    if (active.length === room.players.length) return
 
+    room.players = active
     room.updatedAt = current
+    if (isRoundGame(room.gameId)) {
+      room.state = initialState(room.gameId)
+    } else if ("turnPlayerId" in room.state) {
+      if (
+        !active.some(
+          (player) =>
+            player.id === (room.state as OneWordStoryState).turnPlayerId
+        )
+      ) {
+        room.state.turnPlayerId = active[0].id
+        if ("currentPrompt" in room.state) {
+          room.state.currentPrompt = null
+          room.state.currentType = null
+        }
+        if ("currentStatement" in room.state) {
+          room.state.currentStatement = null
+          room.state.responses = {}
+          room.state.revealed = false
+        }
+      }
+    } else if (room.gameId === "simple-mafia") {
+      room.state = initialState(room.gameId)
+    } else if (room.gameId === "jeopardy-lite") {
+      const state = room.state as JeopardyLiteState
+      state.scores = Object.fromEntries(
+        active.map((player) => [player.id, state.scores[player.id] ?? 0])
+      )
+    }
+    initializeForGame(room)
   })
 }
 
@@ -279,6 +304,7 @@ function initialState(gameId: GameId): GameState {
       ready: {},
       progress: {},
       finishedAt: {},
+      wordsPerMinute: {},
       countdownStartAt: null,
       liveStartAt: null,
       winnerId: null,
@@ -319,6 +345,8 @@ function initialState(gameId: GameId): GameState {
       phase: "waiting",
       turnPlayerId: null,
       currentStatement: null,
+      responses: {},
+      revealed: false,
     }
   }
 
@@ -329,7 +357,6 @@ function initialState(gameId: GameId): GameState {
       round: 0,
       roles: {},
       alive: {},
-      nightVotes: {},
       dayVotes: {},
       winner: null,
     }
@@ -338,6 +365,9 @@ function initialState(gameId: GameId): GameState {
   return {
     phase: "waiting",
     currentQuestionId: null,
+    questionKey: null,
+    attempted: {},
+    lastResult: null,
     scores: {},
     answered: {},
   }
@@ -384,7 +414,7 @@ function ensureReactionState(room: Room) {
   for (const player of room.players) {
     state.ready[player.id] = state.ready[player.id] ?? false
     state.attempts[player.id] = state.attempts[player.id] ?? 0
-    state.reactionMs[player.id] = state.reactionMs[player.id] ?? 0
+    state.reactionMs[player.id] ??= null
   }
 }
 
@@ -461,7 +491,11 @@ function autoProgressSpeedTap(room: Room) {
     room.updatedAt = current
   }
 
-  if (state.phase === "live" && state.liveEndAt && current >= state.liveEndAt) {
+  if (
+    state.phase === "live" &&
+    state.liveEndAt &&
+    current >= state.liveEndAt + SPEED_TAP_GRACE_MS
+  ) {
     state.phase = "finished"
     const players = room.players.map((p) => p.id)
     const [a, b] = players
@@ -470,6 +504,12 @@ function autoProgressSpeedTap(room: Room) {
     state.winnerId = aScore === bScore ? null : aScore > bScore ? a : b
     room.updatedAt = current
   }
+}
+
+function highestScore(playerIds: string[], value: (id: string) => number) {
+  const [first, second] = [...playerIds].sort((a, b) => value(b) - value(a))
+  if (!first || (second && value(first) === value(second))) return null
+  return first
 }
 
 function autoProgressTypingRace(room: Room) {
@@ -483,6 +523,29 @@ function autoProgressTypingRace(room: Room) {
     state.phase = "live"
     room.updatedAt = current
   }
+  if (
+    state.phase === "live" &&
+    state.liveStartAt &&
+    current >= state.liveStartAt + TYPING_LIMIT_MS
+  ) {
+    state.phase = "finished"
+    state.winnerId = highestScore(
+      room.players.map((player) => player.id),
+      (id) => state.progress[id] ?? 0
+    )
+    room.updatedAt = current
+  }
+}
+
+function finishReaction(room: Room, state: ReactionSpeedTapState) {
+  const submitted = room.players
+    .map((player) => player.id)
+    .filter((id) => state.reactionMs[id] != null)
+  state.winnerId = highestScore(
+    submitted,
+    (id) => -(state.reactionMs[id] ?? Infinity)
+  )
+  state.phase = "finished"
 }
 
 function autoProgressReaction(room: Room) {
@@ -490,6 +553,14 @@ function autoProgressReaction(room: Room) {
   const current = now()
   if (state.phase === "armed" && state.liveAt && current >= state.liveAt) {
     state.phase = "live"
+    room.updatedAt = current
+  }
+  if (
+    state.phase === "live" &&
+    state.liveAt &&
+    current >= state.liveAt + REACTION_LIMIT_MS
+  ) {
+    finishReaction(room, state)
     room.updatedAt = current
   }
 }
@@ -531,16 +602,24 @@ function touchPlayer(room: Room, userId: string) {
   const player = room.players.find((item) => item.id === userId)
   if (player) {
     player.lastSeenAt = now()
+    room.updatedAt = player.lastSeenAt
   }
+  return player
 }
 
-export function createRoom(gameId: GameId, userId: string, userName: string) {
+export function createRoom(
+  gameId: GameId,
+  userId: string,
+  userName: string,
+  visibility: Room["visibility"] = "private"
+) {
   prune()
-  const code = nextRoomCode(gameId)
+  const code = nextRoomCode()
   const createdAt = now()
   const room: Room = {
     code,
     gameId,
+    visibility,
     players: [
       {
         id: userId,
@@ -555,12 +634,11 @@ export function createRoom(gameId: GameId, userId: string, userName: string) {
   }
 
   initializeForGame(room)
-
   rooms.set(key(gameId, code), room)
   return room
 }
 
-export function getRoom(gameId: GameId, roomCode: string) {
+function getRoom(gameId: GameId, roomCode: string) {
   prune()
   const room = rooms.get(key(gameId, roomCode))
   if (!room) return null
@@ -569,12 +647,24 @@ export function getRoom(gameId: GameId, roomCode: string) {
   return room
 }
 
+export function pollRoom(
+  gameId: GameId,
+  roomCode: string,
+  userId: string
+): RoomResult {
+  const room = getRoom(gameId, roomCode)
+  if (!room) return { error: "Room not found." as const }
+  if (!touchPlayer(room, userId))
+    return { error: "Join the room first." as const }
+  return { room }
+}
+
 export function joinRoom(
   gameId: GameId,
   roomCode: string,
   userId: string,
   userName: string
-) {
+): RoomResult {
   const room = getRoom(gameId, roomCode)
   if (!room) return { error: "Room not found." as const }
 
@@ -582,6 +672,13 @@ export function joinRoom(
   const existing = room.players.find((player) => player.id === userId)
   if (!existing && room.players.length >= maxPlayers) {
     return { error: "Room is full." as const }
+  }
+
+  if (!existing && gameId === "simple-mafia" && isMafiaInProgress(room)) {
+    return {
+      error:
+        "A Mafia round is already in progress. Join after it ends." as const,
+    }
   }
 
   if (existing) {
@@ -601,21 +698,33 @@ export function joinRoom(
   return { room }
 }
 
+function isMafiaInProgress(room: Room) {
+  return (
+    room.gameId === "simple-mafia" &&
+    (room.state.phase === "day" || room.state.phase === "night")
+  )
+}
+
 export function quickMatch(gameId: GameId, userId: string, userName: string) {
   prune()
-  const maxPlayers = maxPlayersFor(gameId)
-  const available = [...rooms.values()].find(
-    (room) => room.gameId === gameId && room.players.length < maxPlayers
+  const candidates = [...rooms.values()].filter(
+    (room) => room.gameId === gameId && room.visibility === "public"
   )
-
+  const existing = candidates.find((room) =>
+    room.players.some((player) => player.id === userId)
+  )
+  const available =
+    existing ??
+    candidates.find(
+      (room) =>
+        room.players.length < maxPlayersFor(gameId) && !isMafiaInProgress(room)
+    )
   if (available) {
     const result = joinRoom(gameId, available.code, userId, userName)
-    if ("room" in result) {
-      return result.room
-    }
+    if (result.room) return result.room
   }
 
-  return createRoom(gameId, userId, userName)
+  return createRoom(gameId, userId, userName, "public")
 }
 
 type TicTacToeAction = { type: "move"; cell: number } | { type: "rematch" }
@@ -623,11 +732,12 @@ type TicTacToeAction = { type: "move"; cell: number } | { type: "rematch" }
 type SpeedTapAction =
   | { type: "toggle_ready" }
   | { type: "tap" }
+  | { type: "record_taps"; total: number; round: number }
   | { type: "reset" }
 
 type TypingRaceAction =
   | { type: "toggle_ready" }
-  | { type: "submit_progress"; progress: number }
+  | { type: "submit_text"; text: string; round: number }
   | { type: "reset" }
 
 type ReactionAction =
@@ -641,16 +751,22 @@ type TruthOrDareAction =
   | { type: "choose"; choice: "truth" | "dare" }
   | { type: "next_turn" }
 
-type NeverHaveIEverAction = { type: "draw_statement" } | { type: "next_turn" }
+type NeverHaveIEverAction =
+  | { type: "draw_statement" }
+  | { type: "respond"; have: boolean }
+  | { type: "reveal" }
+  | { type: "next_turn" }
 
 type SimpleMafiaAction =
   | { type: "start" }
-  | { type: "night_vote"; targetId: string }
-  | { type: "day_vote"; targetId: string }
+  | { type: "night_vote"; targetId: string; voteKey: string }
+  | { type: "day_vote"; targetId: string; voteKey: string }
 
 type JeopardyLiteAction =
   | { type: "next_question" }
-  | { type: "submit_answer"; answer: string }
+  | { type: "skip_question" }
+  | { type: "replay_quiz" }
+  | { type: "submit_answer"; answer: string; questionKey: string }
 
 type GameAction =
   | TicTacToeAction
@@ -736,8 +852,11 @@ function applySpeedTap(room: Room, userId: string, action: GameAction) {
   autoProgressSpeedTap(room)
 
   if (action.type === "toggle_ready") {
-    if (state.phase === "live") {
-      return { error: "Cannot toggle ready while race is live." as const }
+    if (state.phase !== "waiting") {
+      return {
+        error:
+          "Ready changes are only available before the countdown." as const,
+      }
     }
 
     state.ready[userId] = !state.ready[userId]
@@ -758,13 +877,16 @@ function applySpeedTap(room: Room, userId: string, action: GameAction) {
     }
   }
 
-  if (action.type === "tap") {
-    autoProgressSpeedTap(room)
+  if (action.type === "record_taps" || action.type === "tap") {
     if (state.phase !== "live") {
       return { error: "Race is not live." as const }
     }
-
-    state.scores[userId] = (state.scores[userId] ?? 0) + 1
+    if (action.type === "record_taps" && action.round !== state.liveStartAt) {
+      return { error: "Those taps belong to a previous round." as const }
+    }
+    const score = state.scores[userId] ?? 0
+    state.scores[userId] =
+      action.type === "record_taps" ? Math.max(score, action.total) : score + 1
   }
 
   if (action.type === "reset") {
@@ -793,8 +915,11 @@ function applyTypingRace(room: Room, userId: string, action: GameAction) {
   autoProgressTypingRace(room)
 
   if (action.type === "toggle_ready") {
-    if (state.phase === "live") {
-      return { error: "Cannot toggle ready while race is live." as const }
+    if (state.phase !== "waiting") {
+      return {
+        error:
+          "Ready changes are only available before the countdown." as const,
+      }
     }
     state.ready[userId] = !state.ready[userId]
     const ids = room.players.map((player) => player.id)
@@ -807,22 +932,42 @@ function applyTypingRace(room: Room, userId: string, action: GameAction) {
       state.winnerId = null
       state.progress = Object.fromEntries(ids.map((id) => [id, 0]))
       state.finishedAt = {}
+      state.wordsPerMinute = {}
       state.prompt = pickOne(TYPING_PROMPTS)
     }
   }
 
-  if (action.type === "submit_progress") {
-    if (state.phase !== "live") {
+  if (action.type === "submit_text") {
+    if (
+      state.phase !== "live" ||
+      !state.liveStartAt ||
+      action.round !== state.liveStartAt
+    ) {
       return { error: "Race is not live." as const }
     }
-    const clamped = Math.max(0, Math.min(100, Math.floor(action.progress)))
-    state.progress[userId] = Math.max(state.progress[userId] ?? 0, clamped)
-    if (state.progress[userId] >= 100 && !state.finishedAt[userId]) {
-      state.finishedAt[userId] = now()
-      if (!state.winnerId) {
-        state.winnerId = userId
-        state.phase = "finished"
-      }
+
+    const text = action.text.toLowerCase()
+    const prompt = state.prompt.toLowerCase()
+    let matching = 0
+    while (
+      matching < text.length &&
+      matching < prompt.length &&
+      text[matching] === prompt[matching]
+    ) {
+      matching++
+    }
+
+    state.progress[userId] = Math.min(
+      text === prompt ? 100 : 99,
+      Math.floor((matching / prompt.length) * 100)
+    )
+    if (text === prompt) {
+      const finishedAt = now()
+      state.finishedAt[userId] = finishedAt
+      const minutes = Math.max(100, finishedAt - state.liveStartAt) / 60_000
+      state.wordsPerMinute[userId] = Math.round(prompt.length / 5 / minutes)
+      state.winnerId = userId
+      state.phase = "finished"
     }
   }
 
@@ -835,6 +980,7 @@ function applyTypingRace(room: Room, userId: string, action: GameAction) {
     state.ready = Object.fromEntries(ids.map((id) => [id, false]))
     state.progress = Object.fromEntries(ids.map((id) => [id, 0]))
     state.finishedAt = {}
+    state.wordsPerMinute = {}
     state.countdownStartAt = null
     state.liveStartAt = null
     state.winnerId = null
@@ -849,8 +995,10 @@ function applyReaction(room: Room, userId: string, action: GameAction) {
   autoProgressReaction(room)
 
   if (action.type === "toggle_ready") {
-    if (state.phase === "live") {
-      return { error: "Cannot toggle ready while live." as const }
+    if (state.phase !== "waiting") {
+      return {
+        error: "Ready changes are only available before the round." as const,
+      }
     }
     state.ready[userId] = !state.ready[userId]
     const ids = room.players.map((player) => player.id)
@@ -862,7 +1010,7 @@ function applyReaction(room: Room, userId: string, action: GameAction) {
       state.armedAt = start
       state.liveAt = start + delay
       state.attempts = Object.fromEntries(ids.map((id) => [id, 0]))
-      state.reactionMs = Object.fromEntries(ids.map((id) => [id, 0]))
+      state.reactionMs = Object.fromEntries(ids.map((id) => [id, null]))
       state.winnerId = null
     }
   }
@@ -874,22 +1022,15 @@ function applyReaction(room: Room, userId: string, action: GameAction) {
     if (state.phase !== "live" || !state.liveAt) {
       return { error: "Round is not live." as const }
     }
-    if (state.reactionMs[userId] > 0) {
+    if (state.reactionMs[userId] != null) {
       return { error: "Reaction already submitted." as const }
     }
 
     state.attempts[userId] = (state.attempts[userId] ?? 0) + 1
     state.reactionMs[userId] = now() - state.liveAt
 
-    const ids = room.players.map((player) => player.id)
-    const submitted = ids.filter((id) => state.reactionMs[id] > 0)
-    if (submitted.length === ids.length) {
-      const sorted = [...submitted].sort(
-        (a, b) =>
-          (state.reactionMs[a] ?? 999999) - (state.reactionMs[b] ?? 999999)
-      )
-      state.winnerId = sorted[0] ?? null
-      state.phase = "finished"
+    if (room.players.every((player) => state.reactionMs[player.id] != null)) {
+      finishReaction(room, state)
     }
   }
 
@@ -903,7 +1044,7 @@ function applyReaction(room: Room, userId: string, action: GameAction) {
     state.armedAt = null
     state.liveAt = null
     state.attempts = Object.fromEntries(ids.map((id) => [id, 0]))
-    state.reactionMs = Object.fromEntries(ids.map((id) => [id, 0]))
+    state.reactionMs = Object.fromEntries(ids.map((id) => [id, null]))
     state.winnerId = null
   }
 
@@ -933,6 +1074,11 @@ function applyOneWordStory(room: Room, userId: string, action: GameAction) {
   }
 
   state.phase = "playing"
+  if (state.words.length >= 500)
+    return {
+      error:
+        "This story has reached 500 words. Open a new room to start another." as const,
+    }
   state.words.push(word)
   state.turnPlayerId = rotateTurn(room, userId)
   return { ok: true as const }
@@ -940,6 +1086,8 @@ function applyOneWordStory(room: Room, userId: string, action: GameAction) {
 
 function applyTruthOrDare(room: Room, userId: string, action: GameAction) {
   const state = room.state as TruthOrDareState
+  if (room.players.length < 2)
+    return { error: "Invite another player to begin." as const }
   if (!state.turnPlayerId) {
     state.turnPlayerId = room.players[0]?.id ?? null
   }
@@ -948,6 +1096,8 @@ function applyTruthOrDare(room: Room, userId: string, action: GameAction) {
     if (state.turnPlayerId !== userId) {
       return { error: "Wait for your turn." as const }
     }
+    if (state.currentPrompt)
+      return { error: "There is already a prompt for this turn." as const }
     state.phase = "playing"
     state.currentType = action.choice
     state.currentPrompt =
@@ -959,6 +1109,8 @@ function applyTruthOrDare(room: Room, userId: string, action: GameAction) {
     if (state.turnPlayerId !== userId) {
       return { error: "Only active player can pass turn." as const }
     }
+    if (!state.currentPrompt)
+      return { error: "Pick Truth or Dare first." as const }
     state.turnPlayerId = rotateTurn(room, userId)
     state.currentType = null
     state.currentPrompt = null
@@ -970,45 +1122,87 @@ function applyTruthOrDare(room: Room, userId: string, action: GameAction) {
 
 function applyNeverHaveIEver(room: Room, userId: string, action: GameAction) {
   const state = room.state as NeverHaveIEverState
-  if (!state.turnPlayerId) {
-    state.turnPlayerId = room.players[0]?.id ?? null
+  if (room.players.length < 2)
+    return { error: "Invite another player to begin." as const }
+
+  if (action.type === "respond") {
+    if (!state.currentStatement || state.revealed)
+      return { error: "Responses are closed." as const }
+    if (Object.hasOwn(state.responses, userId))
+      return { error: "You already responded." as const }
+    state.responses[userId] = action.have
+    state.revealed = room.players.every((player) =>
+      Object.hasOwn(state.responses, player.id)
+    )
+    return { ok: true as const }
   }
 
+  if (state.turnPlayerId !== userId)
+    return { error: "Wait for your turn." as const }
+
   if (action.type === "draw_statement") {
-    if (state.turnPlayerId !== userId) {
-      return { error: "Wait for your turn." as const }
-    }
+    if (state.currentStatement)
+      return { error: "There is already a statement for this turn." as const }
     state.phase = "playing"
     state.currentStatement = pickOne(NHIE_STATEMENTS)
     return { ok: true as const }
   }
 
-  if (action.type === "next_turn") {
-    if (state.turnPlayerId !== userId) {
-      return { error: "Only active player can pass turn." as const }
-    }
-    state.turnPlayerId = rotateTurn(room, userId)
-    state.currentStatement = null
+  if (action.type === "reveal" && state.currentStatement) {
+    state.revealed = true
     return { ok: true as const }
   }
 
-  return { error: "Unsupported action." as const }
+  if (action.type === "next_turn" && state.revealed) {
+    state.turnPlayerId = rotateTurn(room, userId)
+    state.currentStatement = null
+    state.responses = {}
+    state.revealed = false
+    return { ok: true as const }
+  }
+
+  return {
+    error: "Draw and reveal a statement before passing the turn." as const,
+  }
 }
 
-function applySimpleMafia(room: Room, _userId: string, action: GameAction) {
+function finishMafiaIfDecided(room: Room, state: SimpleMafiaState) {
+  const living = room.players.filter((player) => state.alive[player.id])
+  const mafia = living.filter(
+    (player) => state.roles[player.id] === "mafia"
+  ).length
+  if (mafia === 0) {
+    state.winner = "villagers"
+  } else if (mafia >= living.length - mafia) {
+    state.winner = "mafia"
+  }
+  if (state.winner) state.phase = "finished"
+  return Boolean(state.winner)
+}
+
+function mafiaVoteKey(state: SimpleMafiaState) {
+  return `${state.startedAt}:${state.round}:${state.phase}`
+}
+
+function applySimpleMafia(room: Room, userId: string, action: GameAction) {
   const state = room.state as SimpleMafiaState
   if (action.type === "start") {
-    if (room.players.length < 3) {
+    if (room.players[0]?.id !== userId)
+      return { error: "Only the host can start the game." as const }
+    if (isMafiaInProgress(room))
+      return { error: "A round is already in progress." as const }
+    if (room.players.length < 3)
       return { error: "Need at least 3 players to start." as const }
-    }
-    state.phase = "night"
+
+    // Three players need a day vote before the first night elimination can
+    // put Mafia at parity with the village.
+    state.phase = room.players.length === 3 ? "day" : "night"
     state.startedAt = now()
     state.round = 1
-    state.nightVotes = {}
     state.dayVotes = {}
     state.winner = null
     const ids = room.players.map((player) => player.id)
-    const mafiaId = ids[Math.floor(Math.random() * ids.length)]
+    const mafiaId = ids[randomInt(ids.length)]
     state.roles = Object.fromEntries(
       ids.map((id) => [id, id === mafiaId ? "mafia" : "villager"])
     )
@@ -1016,117 +1210,233 @@ function applySimpleMafia(room: Room, _userId: string, action: GameAction) {
     return { ok: true as const }
   }
 
-  if (action.type === "night_vote") {
-    if (state.phase !== "night") {
-      return { error: "Night vote is not active." as const }
-    }
-    state.nightVotes[_userId] = action.targetId
-    const aliveIds = room.players
-      .map((player) => player.id)
-      .filter((id) => state.alive[id])
-    const votes = Object.values(state.nightVotes)
-    if (votes.length >= aliveIds.length) {
-      const eliminated = votes[0]
-      if (eliminated) {
-        state.alive[eliminated] = false
-      }
+  if (action.type !== "night_vote" && action.type !== "day_vote") {
+    return { error: "Unsupported vote." as const }
+  }
+  const phase = action.type === "night_vote" ? "night" : "day"
+  if (state.phase !== phase || action.voteKey !== mafiaVoteKey(state))
+    return { error: "That vote is no longer open." as const }
+  if (!state.alive[userId])
+    return { error: "Eliminated players cannot vote." as const }
+  if (phase === "night" && state.roles[userId] !== "mafia")
+    return { error: "Wait for the day vote." as const }
+  if (userId === action.targetId || !state.alive[action.targetId])
+    return { error: "Select another living player." as const }
+
+  if (phase === "night") {
+    state.alive[action.targetId] = false
+    if (!finishMafiaIfDecided(room, state)) {
       state.phase = "day"
       state.dayVotes = {}
     }
     return { ok: true as const }
   }
 
-  if (action.type === "day_vote") {
-    if (state.phase !== "day") {
-      return { error: "Day vote is not active." as const }
+  if (state.dayVotes[userId]) return { error: "You already voted." as const }
+  state.dayVotes[userId] = action.targetId
+  const livingIds = room.players
+    .map((player) => player.id)
+    .filter((id) => state.alive[id])
+  if (livingIds.every((id) => state.dayVotes[id])) {
+    const tally: Record<string, number> = {}
+    for (const target of Object.values(state.dayVotes))
+      tally[target] = (tally[target] ?? 0) + 1
+    const eliminated = highestScore(livingIds, (id) => tally[id] ?? 0)
+    if (eliminated) state.alive[eliminated] = false
+    if (!finishMafiaIfDecided(room, state)) {
+      state.phase = "night"
+      state.round += 1
     }
-    state.dayVotes[_userId] = action.targetId
-    const aliveIds = room.players
-      .map((player) => player.id)
-      .filter((id) => state.alive[id])
-    const votes = Object.values(state.dayVotes)
-    if (votes.length >= aliveIds.length) {
-      const eliminated = votes[0]
-      if (eliminated) {
-        state.alive[eliminated] = false
-      }
-      const aliveMafia = aliveIds.filter(
-        (id) => state.alive[id] && state.roles[id] === "mafia"
-      ).length
-      const aliveVillagers = aliveIds.filter(
-        (id) => state.alive[id] && state.roles[id] === "villager"
-      ).length
-
-      if (aliveMafia === 0) {
-        state.phase = "finished"
-        state.winner = "villagers"
-      } else if (aliveMafia >= aliveVillagers) {
-        state.phase = "finished"
-        state.winner = "mafia"
-      } else {
-        state.phase = "night"
-        state.round += 1
-        state.nightVotes = {}
-      }
-    }
-    return { ok: true as const }
   }
+  return { ok: true as const }
+}
 
-  return { error: "Unsupported action." as const }
+function closeQuestion(
+  state: JeopardyLiteState,
+  question: (typeof JEOPARDY_QUESTIONS)[number],
+  playerId: string | null
+) {
+  const points = playerId ? question.value : 0
+  if (playerId) state.scores[playerId] = (state.scores[playerId] ?? 0) + points
+  state.lastResult = { answer: question.answer, points, playerId }
+  state.answered[question.id] = true
+  state.currentQuestionId = null
+  state.questionKey = null
+  state.phase = JEOPARDY_QUESTIONS.every((item) => state.answered[item.id])
+    ? "finished"
+    : "playing"
 }
 
 function applyJeopardyLite(room: Room, userId: string, action: GameAction) {
   const state = room.state as JeopardyLiteState
+  const isHost = room.players[0]?.id === userId
+  const question = JEOPARDY_QUESTIONS.find(
+    (item) => item.id === state.currentQuestionId
+  )
+
+  if (action.type === "replay_quiz") {
+    if (!isHost || state.phase !== "finished")
+      return { error: "The host can replay once the quiz ends." as const }
+    room.state = initialState(room.gameId)
+    initializeForGame(room)
+    return { ok: true as const }
+  }
+
   if (action.type === "next_question") {
-    const available = JEOPARDY_QUESTIONS.filter((q) => !state.answered[q.id])
-    if (!available.length) {
-      state.phase = "finished"
-      state.currentQuestionId = null
-      return { ok: true as const }
-    }
+    if (!isHost) return { error: "The host opens the next clue." as const }
+    if (question) return { error: "Finish this clue first." as const }
+    const next = JEOPARDY_QUESTIONS.find((item) => !state.answered[item.id])
+    if (!next) return { error: "This quiz is complete." as const }
     state.phase = "playing"
-    state.currentQuestionId = available[0].id
+    state.currentQuestionId = next.id
+    state.questionKey = randomUUID()
+    state.attempted = {}
+    state.lastResult = null
+    return { ok: true as const }
+  }
+
+  if (action.type === "skip_question" && isHost && question) {
+    closeQuestion(state, question, null)
     return { ok: true as const }
   }
 
   if (action.type === "submit_answer") {
-    if (!state.currentQuestionId) {
-      return { error: "No active question." as const }
-    }
-    const question = JEOPARDY_QUESTIONS.find(
-      (q) => q.id === state.currentQuestionId
-    )
-    if (!question) {
-      return { error: "Question not found." as const }
-    }
-    if (state.answered[question.id]) {
-      return { error: "Question already answered." as const }
-    }
+    if (!question || action.questionKey !== state.questionKey)
+      return { error: "That clue is no longer open." as const }
+    if (state.attempted[userId])
+      return { error: "You already answered this clue." as const }
 
-    const guess = action.answer.trim().toLowerCase()
+    state.attempted[userId] = true
+    const guess = action.answer
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/^what is |^who is /, "")
+      .replace(/[?.!]+$/, "")
+      .trim()
     if (guess === question.answer) {
-      state.scores[userId] = (state.scores[userId] ?? 0) + question.value
+      closeQuestion(state, question, userId)
+    } else if (room.players.every((player) => state.attempted[player.id])) {
+      closeQuestion(state, question, null)
     }
-    state.answered[question.id] = true
-    state.currentQuestionId = null
     return { ok: true as const }
   }
 
-  return { error: "Unsupported action." as const }
+  return { error: "Action is not available for this clue." as const }
+}
+
+function parseAction(gameId: GameId, payload: unknown): GameAction | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload))
+    return null
+  const value = payload as Record<string, unknown>
+
+  switch (value.type) {
+    case "move":
+      return gameId === "tic-tac-toe" &&
+        typeof value.cell === "number" &&
+        Number.isInteger(value.cell)
+        ? { type: "move", cell: value.cell }
+        : null
+    case "rematch":
+      return gameId === "tic-tac-toe" ? { type: "rematch" } : null
+    case "toggle_ready":
+    case "reset":
+      return gameId === "speed-tap" ||
+        gameId === "typing-race" ||
+        gameId === "reaction-speed-tap"
+        ? { type: value.type }
+        : null
+    case "tap":
+      return gameId === "speed-tap" || gameId === "reaction-speed-tap"
+        ? { type: "tap" }
+        : null
+    case "record_taps":
+      return gameId === "speed-tap" &&
+        typeof value.total === "number" &&
+        Number.isInteger(value.total) &&
+        value.total > 0 &&
+        value.total <= 1000 &&
+        typeof value.round === "number" &&
+        Number.isSafeInteger(value.round)
+        ? { type: "record_taps", round: value.round, total: value.total }
+        : null
+    case "submit_text":
+      return gameId === "typing-race" &&
+        typeof value.text === "string" &&
+        value.text.length <= 150 &&
+        typeof value.round === "number" &&
+        Number.isSafeInteger(value.round)
+        ? { type: "submit_text", text: value.text, round: value.round }
+        : null
+    case "add_word":
+      return gameId === "one-word-story" &&
+        typeof value.word === "string" &&
+        value.word.length <= 80
+        ? { type: "add_word", word: value.word }
+        : null
+    case "choose":
+      return gameId === "truth-or-dare" &&
+        (value.choice === "truth" || value.choice === "dare")
+        ? { type: "choose", choice: value.choice }
+        : null
+    case "next_turn":
+      return gameId === "truth-or-dare" || gameId === "never-have-i-ever"
+        ? { type: "next_turn" }
+        : null
+    case "respond":
+      return gameId === "never-have-i-ever" && typeof value.have === "boolean"
+        ? { type: "respond", have: value.have }
+        : null
+    case "reveal":
+      return gameId === "never-have-i-ever" ? { type: "reveal" } : null
+    case "draw_statement":
+      return gameId === "never-have-i-ever" ? { type: "draw_statement" } : null
+    case "start":
+      return gameId === "simple-mafia" ? { type: "start" } : null
+    case "night_vote":
+    case "day_vote":
+      return gameId === "simple-mafia" &&
+        typeof value.targetId === "string" &&
+        value.targetId.length <= 128 &&
+        typeof value.voteKey === "string" &&
+        value.voteKey.length <= 50
+        ? { type: value.type, targetId: value.targetId, voteKey: value.voteKey }
+        : null
+    case "next_question":
+    case "skip_question":
+    case "replay_quiz":
+      return gameId === "jeopardy-lite" ? { type: value.type } : null
+    case "submit_answer":
+      return gameId === "jeopardy-lite" &&
+        typeof value.answer === "string" &&
+        value.answer.trim() &&
+        value.answer.length <= 200 &&
+        typeof value.questionKey === "string" &&
+        value.questionKey.length <= 50
+        ? {
+            type: "submit_answer",
+            answer: value.answer,
+            questionKey: value.questionKey,
+          }
+        : null
+    default:
+      return null
+  }
 }
 
 export function applyAction(
   gameId: GameId,
   roomCode: string,
   userId: string,
-  action: GameAction
-) {
+  payload: unknown
+): RoomResult {
+  const action = parseAction(gameId, payload)
+  if (!action) return { error: "Invalid action for this game." as const }
+
   const room = getRoom(gameId, roomCode)
   if (!room) return { error: "Room not found." as const }
 
-  touchPlayer(room, userId)
-  const isPlayer = room.players.some((player) => player.id === userId)
-  if (!isPlayer) {
+  if (!touchPlayer(room, userId)) {
     return { error: "Join the room first." as const }
   }
 
@@ -1159,115 +1469,99 @@ export function applyAction(
   return { room }
 }
 
-function safeState(gameId: GameId, state: GameState, room: Room) {
-  if (gameId !== "simple-mafia") {
-    return state
+function safeState(room: Room, userId: string) {
+  if (room.gameId === "reaction-speed-tap" && room.state.phase === "armed") {
+    return { ...room.state, liveAt: null }
   }
-  const mafia = state as SimpleMafiaState
+  if (room.gameId === "never-have-i-ever") {
+    const { turnPlayerId, currentStatement, responses, revealed } =
+      room.state as NeverHaveIEverState
+    const votes = room.players.filter((player) =>
+      Object.hasOwn(responses, player.id)
+    )
+    return {
+      turnPlayerId,
+      currentStatement,
+      revealed,
+      ownResponse: responses[userId] ?? null,
+      responseCount: votes.length,
+      haveCount: revealed
+        ? votes.filter((player) => responses[player.id]).length
+        : null,
+    }
+  }
+  if (room.gameId === "jeopardy-lite") {
+    const {
+      phase,
+      currentQuestionId,
+      questionKey,
+      attempted,
+      lastResult,
+      scores,
+      answered,
+    } = room.state as JeopardyLiteState
+    const question = JEOPARDY_QUESTIONS.find(
+      (item) => item.id === currentQuestionId
+    )
+    return {
+      phase,
+      questionKey,
+      lastResult,
+      scores,
+      clue: question ? { text: question.clue, points: question.value } : null,
+      hasAttempted: Boolean(attempted[userId]),
+      remaining: JEOPARDY_QUESTIONS.filter((item) => !answered[item.id]).length,
+    }
+  }
+  if (room.gameId !== "simple-mafia") return room.state
+
+  const { phase, round, alive, winner, roles, dayVotes } =
+    room.state as SimpleMafiaState
   return {
-    ...mafia,
-    rolesKnownByHost: Object.fromEntries(
-      room.players.map((player) => [
-        player.name,
-        mafia.roles[player.id] ?? "unknown",
-      ])
-    ),
+    phase,
+    round,
+    alive,
+    winner,
+    ownRole: roles[userId] ?? null,
+    hasVoted: phase === "day" && Boolean(dayVotes[userId]),
+    voteKey: mafiaVoteKey(room.state as SimpleMafiaState),
+    ...(phase === "finished" ? { revealedRoles: roles } : {}),
   }
 }
 
-export function snapshot(room: Room) {
+export function snapshot(room: Room, userId: string) {
   return {
     code: room.code,
     gameId: room.gameId,
     playerCount: room.players.length,
     maxPlayers: maxPlayersFor(room.gameId),
+    hostId: room.players[0]?.id,
+    selfId: userId,
     players: room.players.map((player) => ({
       id: player.id,
       name: player.name,
     })),
     playerNames: playerNames(room),
     updatedAt: room.updatedAt,
-    state: safeState(room.gameId, room.state, room),
+    state: safeState(room, userId),
   }
 }
 
-export function isSupportedGameId(value: string | undefined): value is GameId {
-  return !!value && GAME_IDS.includes(value as GameId)
+export function isSupportedGameId(value: unknown): value is GameId {
+  return (
+    typeof value === "string" && roomGames.some((game) => game.id === value)
+  )
 }
 
-export const multiplayerGameCatalog = [
-  {
-    id: "tic-tac-toe",
-    name: "Tic-Tac-Toe Arena",
-    mode: "Turn-based",
-    players: "2",
-    tagline: "Classic strategy with rematches and shared room code play.",
-    route: "/games/tic-tac-toe",
-  },
-  {
-    id: "speed-tap",
-    name: "Speed Tap Duel",
-    mode: "Real-time",
-    players: "2",
-    tagline: "10-second tap race with synced countdown and winner reveal.",
-    route: "/games/speed-tap",
-  },
-  {
-    id: "truth-or-dare",
-    name: "Truth or Dare",
-    mode: "Party turn-based",
-    players: "2-8",
-    tagline: "Spin, answer, dare, and score with friends.",
-    route: "/games/truth-or-dare",
-  },
-  {
-    id: "never-have-i-ever",
-    name: "Never Have I Ever",
-    mode: "Party turn-based",
-    players: "2-8",
-    tagline: "Prompt cards and live group reveal rounds.",
-    route: "/games/never-have-i-ever",
-  },
-  {
-    id: "one-word-story",
-    name: "One Word Story",
-    mode: "Collaborative",
-    players: "2-8",
-    tagline: "Everyone contributes one word at a time.",
-    route: "/games/one-word-story",
-  },
-  {
-    id: "simple-mafia",
-    name: "Simple Mafia",
-    mode: "Social deduction",
-    players: "3-8",
-    tagline: "Night/day cycles with basic role assignment.",
-    route: "/games/simple-mafia",
-  },
-  {
-    id: "typing-race",
-    name: "Typing Race",
-    mode: "Real-time",
-    players: "2",
-    tagline: "Type the phrase fastest with WPM leaderboard.",
-    route: "/games/typing-race",
-  },
-  {
-    id: "reaction-speed-tap",
-    name: "Reaction Speed Tap",
-    mode: "Reflex duel",
-    players: "2",
-    tagline: "Tap on cue and track fastest reaction time.",
-    route: "/games/reaction-speed-tap",
-  },
-  {
-    id: "jeopardy-lite",
-    name: "Jeopardy Lite",
-    mode: "Trivia",
-    players: "2-8",
-    tagline: "Simple category tiles with team score tracking.",
-    route: "/games/jeopardy-lite",
-  },
-] as const
-
-export const jeopardyLiteQuestions = JEOPARDY_QUESTIONS
+export const multiplayerGameCatalog = roomGames.map((game) => ({
+  id: game.id,
+  name: game.name,
+  mode: game.category,
+  players: isRoundGame(game.id)
+    ? "2"
+    : game.id === "simple-mafia"
+      ? "3-8"
+      : "2-8",
+  tagline: game.tagline,
+  route: game.route,
+}))

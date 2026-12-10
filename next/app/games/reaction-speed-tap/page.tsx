@@ -11,7 +11,6 @@ export default function ReactionSpeedTapPage() {
     <Suspense fallback={null}>
       <MultiplayerRoomClient
         gameId="reaction-speed-tap"
-        gamePath="/games/reaction-speed-tap"
         title="Reaction Speed Tap"
         subtitle="Wait for LIVE and react faster than your opponent"
       />

@@ -1,108 +1,64 @@
+import { createHash } from "node:crypto"
 import { NextResponse } from "next/server"
 
 import {
   applyAction,
   createRoom,
-  getRoom,
   isSupportedGameId,
   joinRoom,
+  pollRoom,
   quickMatch,
   snapshot,
-  type GameId,
 } from "@/lib/multiplayer/store"
 
-type ActionType = "create" | "join" | "quick_match" | "state" | "game_action"
-
-type RequestBody = {
-  action?: ActionType
-  gameId?: GameId
-  roomCode?: string
-  userId?: string
-  userName?: string
-  payload?: unknown
+function error(message: string, status = 400) {
+  return NextResponse.json({ error: message }, { status })
 }
 
-function isGameId(value: string | undefined): value is GameId {
-  return isSupportedGameId(value)
-}
-
-function normalizeId(value: string | undefined) {
-  if (!value || value.trim().length === 0) {
-    return null
-  }
-  return value.trim()
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value))
 }
 
 export async function POST(request: Request) {
-  const body = (await request.json()) as RequestBody
-  const action = body.action
+  const body: unknown = await request.json().catch(() => null)
+  if (!isRecord(body)) return error("Expected a JSON object.")
 
-  if (!action) {
-    return NextResponse.json({ error: "Action is required." }, { status: 400 })
+  const { action, gameId, userId, userName, roomCode, payload } = body
+  if (!isSupportedGameId(gameId)) return error("Valid gameId is required.")
+  if (typeof userId !== "string" || !userId.trim() || userId.length > 128) {
+    return error("A valid guest identity is required.")
   }
 
-  if (!isGameId(body.gameId)) {
-    return NextResponse.json(
-      { error: "Valid gameId is required." },
-      { status: 400 }
-    )
+  // The browser holds the guest credential. Room snapshots use public IDs so
+  // a shared board never lets one player take actions as another.
+  const playerId = createHash("sha256").update(userId.trim()).digest("hex")
+  const name =
+    typeof userName === "string"
+      ? userName.trim().slice(0, 36) || "Guest"
+      : "Guest"
+  const response = (room: Parameters<typeof snapshot>[0]) =>
+    NextResponse.json({ room: snapshot(room, playerId) })
+
+  if (action === "create") return response(createRoom(gameId, playerId, name))
+  if (action === "quick_match")
+    return response(quickMatch(gameId, playerId, name))
+
+  if (action !== "state" && action !== "join" && action !== "game_action") {
+    return error("Unsupported room action.")
   }
+  const code = typeof roomCode === "string" ? roomCode.trim().toUpperCase() : ""
+  if (!/^[A-Z0-9]{6}$/.test(code))
+    return error("Enter the six-character room code.")
 
-  const gameId = body.gameId
-  const userId = normalizeId(body.userId)
-  const userName = normalizeId(body.userName) || "Guest"
+  const result =
+    action === "state"
+      ? pollRoom(gameId, code, playerId)
+      : action === "join"
+        ? joinRoom(gameId, code, playerId, name)
+        : applyAction(gameId, code, playerId, payload)
 
-  if (action !== "state" && !userId) {
-    return NextResponse.json({ error: "userId is required." }, { status: 400 })
-  }
-
-  if (action === "create") {
-    const room = createRoom(gameId, userId!, userName)
-    return NextResponse.json({ room: snapshot(room) })
-  }
-
-  if (action === "quick_match") {
-    const room = quickMatch(gameId, userId!, userName)
-    if (!room) {
-      return NextResponse.json(
-        { error: "Unable to allocate room." },
-        { status: 500 }
-      )
-    }
-    return NextResponse.json({ room: snapshot(room) })
-  }
-
-  const roomCode = normalizeId(body.roomCode)
-  if (!roomCode) {
-    return NextResponse.json(
-      { error: "roomCode is required." },
-      { status: 400 }
-    )
-  }
-
-  if (action === "state") {
-    const existingRoom = getRoom(gameId, roomCode)
-    if (!existingRoom) {
-      return NextResponse.json({ error: "Room not found." }, { status: 404 })
-    }
-    return NextResponse.json({ room: snapshot(existingRoom) })
-  }
-
-  if (action === "join") {
-    const result = joinRoom(gameId, roomCode, userId!, userName)
-    if ("error" in result) {
-      return NextResponse.json({ error: result.error }, { status: 400 })
-    }
-    return NextResponse.json({ room: snapshot(result.room) })
-  }
-
-  if (action === "game_action") {
-    const result = applyAction(gameId, roomCode, userId!, body.payload as never)
-    if ("error" in result) {
-      return NextResponse.json({ error: result.error }, { status: 400 })
-    }
-    return NextResponse.json({ room: snapshot(result.room) })
-  }
-
-  return NextResponse.json({ error: "Unsupported action." }, { status: 400 })
+  if (result.room) return response(result.room)
+  if (result.error === "Room not found.") return error(result.error, 404)
+  if (result.error === "Join the room first.") return error(result.error, 403)
+  return error(result.error)
 }

@@ -11,7 +11,6 @@ export default function TypingRacePage() {
     <Suspense fallback={null}>
       <MultiplayerRoomClient
         gameId="typing-race"
-        gamePath="/games/typing-race"
         title="Typing Race"
         subtitle="Ready up and race to complete the typing prompt"
       />
