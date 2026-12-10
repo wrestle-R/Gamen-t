@@ -142,7 +142,7 @@ export function useRoom(gameId: DemoGameId, roomCode: string) {
     actionError,
     loading: Boolean(roomCode && !connection.room && !connection.error),
     busy: busy || Boolean(connection.error),
-    retry: connection.retryable ? retry : undefined,
+    retry: connection.error && connection.retryable ? retry : undefined,
     submitGameAction,
   }
 }

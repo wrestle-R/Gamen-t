@@ -55,7 +55,7 @@ export function GameShell({
   }
 
   return (
-    <div className="relative flex min-h-svh flex-col overflow-hidden bg-background">
+    <div className="relative flex min-h-svh flex-col overflow-clip bg-background">
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-20 left-[-5%] h-96 w-96 rounded-full bg-primary/18" />
         <div className="absolute top-40 right-[-10%] h-[30rem] w-[30rem] rounded-full bg-accent/10" />
