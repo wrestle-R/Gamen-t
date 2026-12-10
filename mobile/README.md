@@ -18,4 +18,4 @@ The Expo app has a native arcade, room and solo filters, and an invite form. It 
 
 Android reaches the web server at `http://10.0.2.2:3211`. If you change the web port, copy `.env.example` to `.env.local`, update `EXPO_PUBLIC_GAMENT_URL`, and restart Metro. Both processes need to be running to play. Use `10.0.2.2` for the host machine from the emulator. Its own `localhost` needs a reverse port. The app accepts local browser invite links in the Join invite field.
 
-Run `npm run typecheck` from this directory to check the native app's TypeScript.
+Run `npm test` for invite handling and `npm run typecheck` for the native app’s TypeScript.
