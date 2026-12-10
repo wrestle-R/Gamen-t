@@ -45,7 +45,7 @@ export default function NotFound() {
           </h1>
           <blockquote className="glass-surface mt-8 p-6 text-left">
             <p className="glass-heading font-serif text-2xl leading-tight">
-              "{quote.text}"
+              &ldquo;{quote.text}&rdquo;
             </p>
             <footer className="glass-body mt-3 font-mono text-xs tracking-wider uppercase">
               - {quote.author}
@@ -55,7 +55,7 @@ export default function NotFound() {
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
             <Link
               href="/"
-              className="glass-surface px-6 py-3 font-mono text-xs font-semibold tracking-wider text-primary-foreground uppercase transition-transform hover:-translate-y-0.5 hover:bg-white/10"
+              className="glass-surface px-6 py-3 font-mono text-xs font-semibold tracking-wider uppercase transition-transform hover:-translate-y-0.5 hover:bg-white/10"
             >
               Back Home
             </Link>
