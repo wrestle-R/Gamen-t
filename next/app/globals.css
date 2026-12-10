@@ -239,7 +239,7 @@
   }
 
   .glass-body {
-    color: rgba(255, 255, 255, 0.7);
+    color: rgba(255, 255, 255, 0.84);
   }
 
   .glass-base {
@@ -280,6 +280,8 @@
   }
 
   .liquid-glass-blob {
+    opacity: 0.6;
+    border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%;
     background: rgba(255, 255, 255, 0.1);
     backdrop-filter: blur(30px) saturate(200%);
     -webkit-backdrop-filter: blur(30px) saturate(200%);
@@ -380,4 +382,51 @@ body {
     linear-gradient(165deg, rgba(8, 15, 40, 0.96), rgba(16, 23, 52, 0.96)),
     url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.05'/%3E%3C/svg%3E");
   background-repeat: repeat;
+}
+
+@layer components {
+  .glass-action {
+    border-color: color-mix(in srgb, var(--primary), transparent 50%);
+    background-color: color-mix(in srgb, var(--primary), transparent 82%);
+    color: var(--foreground);
+  }
+
+  .glass-error {
+    border: 1px solid rgb(251 113 133 / 35%);
+    border-radius: 0.75rem;
+    background: rgb(76 20 39 / 78%);
+    color: #ffe4e6;
+    padding: 0.6rem 0.75rem;
+  }
+}
+
+:is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-glass-blob {
+    filter: none;
+    animation: none;
+  }
+
+  .glass-surface,
+  .chaos-card {
+    transition: none;
+  }
+
+  .chaos-card:hover {
+    transform: none;
+  }
+}
+
+/* The native arcade provides back navigation around its embedded game pages. */
+html[data-gament-native] [data-native-hide] {
+  display: none;
+}
+
+.password-field :is(input, button):focus-visible {
+  outline-offset: -3px;
+  border-radius: 0.55rem;
 }
