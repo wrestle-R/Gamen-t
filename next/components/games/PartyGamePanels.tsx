@@ -449,14 +449,16 @@ export function QuizPanel({ room, busy, submitGameAction }: Props) {
               </form>
             )}
             {host && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => submitGameAction({ type: "skip_question" })}
-                className={secondary}
-              >
-                Reveal Answer
-              </button>
+              <div className="mt-1 border-t border-white/15 pt-3">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => submitGameAction({ type: "skip_question" })}
+                  className={secondary}
+                >
+                  Reveal Answer
+                </button>
+              </div>
             )}
           </>
         )}

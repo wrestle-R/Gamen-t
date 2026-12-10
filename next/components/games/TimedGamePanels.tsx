@@ -171,7 +171,7 @@ export function ReactionPanel({
             onClick={() => submitGameAction({ type: "tap" })}
             className="glass-surface glass-action w-full touch-manipulation py-8 font-serif text-3xl uppercase select-none disabled:opacity-50"
           >
-            Tap
+            {state.phase === "armed" ? "Wait for the cue…" : "Tap"}
           </button>
         )}
         {state.phase === "waiting" && (
