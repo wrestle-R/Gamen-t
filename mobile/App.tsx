@@ -1,8 +1,9 @@
 import { LinearGradient } from "expo-linear-gradient"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import {
   ActivityIndicator,
   BackHandler,
+  Keyboard,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -126,28 +127,50 @@ function Arcade() {
   const webview = useRef<WebView>(null)
   const webCanGoBack = useRef(false)
 
-  function openGame(next: GameScreen) {
+  const closeInvite = useCallback(() => {
+    Keyboard.dismiss()
+    setInviteError("")
+    setInviteOpen(false)
+  }, [])
+
+  const openGame = useCallback((next: GameScreen) => {
+    closeInvite()
     setPageError(false)
+    setPageKey((value) => value + 1)
     webCanGoBack.current = false
     setScreen(next)
-  }
+  }, [closeInvite])
 
   useEffect(() => {
-    function followInvite(url: string) {
+    let active = true
+    let openedWarmLink = false
+    const links = Linking.addEventListener("url", ({ url }) => {
       const next = parseInvite(url, gameOrigin, __DEV__)
-      if (next) openGame(next)
-    }
+      if (!next) return
+      openedWarmLink = true
+      openGame(next)
+    })
 
     void Linking.getInitialURL().then((url) => {
-      if (url) followInvite(url)
+      if (!active || openedWarmLink || !url) return
+      const next = parseInvite(url, gameOrigin, __DEV__)
+      if (next) openGame(next)
     }).catch(() => {})
-    const links = Linking.addEventListener("url", ({ url }) => followInvite(url))
-    return () => links.remove()
-  }, [])
+
+    return () => {
+      active = false
+      links.remove()
+    }
+  }, [openGame])
 
   useEffect(() => {
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (!screen) return false
+      if (!screen) {
+        if (!inviteOpen) return false
+        if (Keyboard.isVisible()) Keyboard.dismiss()
+        else closeInvite()
+        return true
+      }
       if (webCanGoBack.current && !pageError) {
         webview.current?.goBack()
       } else {
@@ -156,7 +179,7 @@ function Arcade() {
       return true
     })
     return () => back.remove()
-  }, [pageError, screen])
+  }, [closeInvite, inviteOpen, pageError, screen])
 
   function submitInvite() {
     const next = parseInvite(invite, gameOrigin, __DEV__)
