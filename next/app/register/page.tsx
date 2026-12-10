@@ -104,10 +104,7 @@ export default function RegisterPage() {
       </header>
 
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-10">
-        <section className="glass-base spectacle-grid w-full max-w-md p-8">
-          <p className="glass-heading font-mono text-xs font-bold tracking-[0.2em]">
-            Gamen&apos;t
-          </p>
+        <section className="glass-base spectacle-grid w-full max-w-md p-5 sm:p-8">
           <h1 className="glass-heading mt-4 font-serif text-4xl leading-none">
             Create account
           </h1>
@@ -120,6 +117,7 @@ export default function RegisterPage() {
               {supabaseConfigError}
             </p>
           )}
+          {isSupabaseConfigured && (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <label className="block">
               <span className="glass-body mb-2 block font-mono text-xs tracking-wider uppercase">
@@ -217,10 +215,11 @@ export default function RegisterPage() {
               <p className="glass-heading font-mono text-xs">{message}</p>
             ) : null}
           </form>
+          )}
 
           <Link
             href="/games"
-            className="glass-surface mt-4 inline-flex min-h-11 items-center px-4 py-2 font-mono text-xs"
+            className={`glass-surface mt-4 min-h-11 items-center px-4 py-2 font-mono text-xs ${isSupabaseConfigured ? "inline-flex" : "glass-action flex w-full justify-center"}`}
           >
             Play as a Guest
           </Link>

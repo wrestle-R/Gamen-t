@@ -450,3 +450,19 @@ html[data-gament-native] [data-native-hide] {
   outline-offset: -3px;
   border-radius: 0.55rem;
 }
+
+:is(a, button).glass-surface,
+nav a.glass-heading {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+a.glass-surface,
+nav a.glass-heading {
+  display: inline-flex;
+  align-items: center;
+}
+
+input.glass-surface::placeholder {
+  color: color-mix(in srgb, var(--foreground) 70%, transparent);
+}
