@@ -8,7 +8,8 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#101423",
     "android": {
-      "package": "com.gament.arcade"
+      "package": "com.gament.arcade",
+      "softwareKeyboardLayoutMode": "resize"
     },
     "ios": {
       "bundleIdentifier": "com.gament.arcade"

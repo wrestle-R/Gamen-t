@@ -20,7 +20,7 @@ import { WebView } from "react-native-webview"
 
 import { gameCatalog, roomGames, type CatalogGame } from "../next/lib/game-catalog"
 
-import { configuredOrigin, parseInvite, type GameScreen } from "./invites"
+import { configuredOrigin, parseInvite, validateInvite, type GameScreen } from "./invites"
 
 const localHost = Platform.OS === "android" ? "10.0.2.2" : "127.0.0.1"
 const gameOrigin = configuredOrigin(process.env.EXPO_PUBLIC_GAMENT_URL || `http://${localHost}:3211`)
@@ -86,7 +86,7 @@ function GlassButton({
         pressed && styles.pressed,
       ]}
     >
-      {children ?? <Text style={styles.buttonText}>{label}</Text>}
+      {children ?? <Text style={styles.buttonText} maxFontSizeMultiplier={1.3}>{label}</Text>}
     </Pressable>
   )
 }
@@ -110,7 +110,7 @@ function GameCard({ game, open }: { game: CatalogGame; open: () => void }) {
         <Text style={styles.cardTitle}>{game.name}</Text>
         <Text style={styles.cardDetail}>{game.tagline}</Text>
       </View>
-      <Text importantForAccessibility="no" style={styles.chevron}>›</Text>
+      <Text allowFontScaling={false} importantForAccessibility="no" style={styles.chevron}>›</Text>
     </Pressable>
   )
 }
@@ -182,16 +182,14 @@ function Arcade() {
   }, [closeInvite, inviteOpen, pageError, screen])
 
   function submitInvite() {
-    const next = parseInvite(invite, gameOrigin, __DEV__)
-    if (!next) {
-      setInviteError(gameOrigin ? "Paste a Gamen’t invite from this game server." : "Check the server URL in the mobile app’s settings file.")
+    const result = validateInvite(invite, gameOrigin, __DEV__)
+    if (!result.screen) {
+      setInviteError(result.error)
       return
     }
 
     setInvite("")
-    setInviteError("")
-    setInviteOpen(false)
-    openGame(next)
+    openGame(result.screen)
   }
 
   const visible = tabs.find((item) => item.title === tab)?.games ?? gameCatalog
@@ -204,7 +202,7 @@ function Arcade() {
           <>
             <View style={styles.webHeader}>
               <GlassButton label="Back to arcade" onPress={() => setScreen(null)}>
-                <Text style={styles.buttonText}>‹ Arcade</Text>
+                <Text style={styles.buttonText} maxFontSizeMultiplier={1.3} numberOfLines={1}>‹ Arcade</Text>
               </GlassButton>
               <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.webTitle}>{screen.title}</Text>
             </View>
@@ -271,15 +269,28 @@ function Arcade() {
               <View style={styles.hero}>
                 <View style={styles.brandRow}>
                   <Text style={styles.brand}>Gamen&apos;t</Text>
-                  <GlassButton label={inviteOpen ? "Close invite" : "Join invite"} expanded={inviteOpen} onPress={() => setInviteOpen((open) => !open)} />
+                  <GlassButton
+                    label={inviteOpen ? "Close invite" : "Join invite"}
+                    expanded={inviteOpen}
+                    onPress={() => {
+                      if (inviteOpen) closeInvite()
+                      else {
+                        arcadeScroll.current?.scrollTo({ y: 0, animated: false })
+                        setInviteOpen(true)
+                      }
+                    }}
+                  />
                 </View>
                 <Text accessibilityRole="header" maxFontSizeMultiplier={1.35} style={styles.heading}>Pick a game.</Text>
                 <Text style={styles.heroText}>Play solo or open a room with friends.</Text>
                 {inviteOpen && (
                   <View style={styles.invite}>
-                    <Text style={styles.cardDetail}>Room invite link</Text>
+                    <Text importantForAccessibility="no" style={styles.cardDetail}>Room invite link</Text>
+                    <View style={styles.inviteInputRow}>
                     <TextInput
                       accessibilityLabel="Room invite link"
+                      autoFocus
+                      autoComplete="url"
                       value={invite}
                       onChangeText={(value) => {
                         setInvite(value)
@@ -292,10 +303,15 @@ function Arcade() {
                       onSubmitEditing={submitInvite}
                       placeholder="Paste an invite link"
                       placeholderTextColor="#9eacc5"
-                      style={styles.input}
+                      style={[styles.input, Boolean(inviteError) && styles.inputInvalid]}
                     />
+                    {invite.length > 0 && <GlassButton label="Clear invite link" onPress={() => {
+                      setInvite("")
+                      setInviteError("")
+                    }}><Text style={styles.buttonText}>Clear</Text></GlassButton>}
+                    </View>
                     {inviteError ? <Text accessibilityLiveRegion="polite" style={styles.error}>{inviteError}</Text> : null}
-                    <GlassButton label="Open room" prominent onPress={submitInvite} />
+                    <GlassButton label="Open room" prominent={Boolean(invite.trim())} onPress={submitInvite} />
                   </View>
                 )}
               </View>
@@ -337,11 +353,13 @@ const styles = StyleSheet.create({
   hero: { padding: 18, borderRadius: 27, borderWidth: 1, borderColor: "#ffffff42", backgroundColor: "#ffffff18", gap: 10 },
   brandRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 },
   brand: { color: "#bceeff", fontSize: 16, fontWeight: "700", letterSpacing: 1 },
-  heading: { color: "#f8f7ff", fontFamily: "serif", fontSize: 40, fontWeight: "700" },
+  heading: { color: "#f8f7ff", fontFamily: "serif", fontSize: 40, lineHeight: 46, fontWeight: "700" },
   heroText: { color: "#e0e2f1", fontSize: 15, lineHeight: 22 },
   invite: { gap: 8, marginTop: 8 },
-  input: { borderRadius: 14, borderWidth: 1, borderColor: "#ffffff38", paddingHorizontal: 12, paddingVertical: 12, color: "#faf7ff", backgroundColor: "#101423", fontSize: 16 },
-  error: { color: "#ffd8e3", fontSize: 14 },
+  inviteInputRow: { flexDirection: "row", alignItems: "stretch", gap: 8 },
+  input: { flex: 1, minWidth: 0, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: "#ffffff38", paddingHorizontal: 12, paddingVertical: 12, color: "#faf7ff", backgroundColor: "#101423", fontSize: 16 },
+  inputInvalid: { borderColor: "#ff9bad", backgroundColor: "#331c2e" },
+  error: { color: "#ffe4ee", fontSize: 14, borderRadius: 12, borderWidth: 1, borderColor: "#ff9bad80", backgroundColor: "#5b2538", padding: 10 },
   tabs: { flexDirection: "row", gap: 8, flexWrap: "wrap", paddingVertical: 3 },
   button: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: "#ffffff32", backgroundColor: "#ffffff14", alignItems: "center", justifyContent: "center", minHeight: 48, minWidth: 48 },
   selectedButton: { borderColor: "#98dbed90", backgroundColor: "#8bd7f22c" },
@@ -352,7 +370,7 @@ const styles = StyleSheet.create({
   markText: { color: "#c4f1ff", fontSize: 21, fontWeight: "700" },
   cardCopy: { flex: 1, gap: 4 },
   category: { color: "#bdc9e3", fontSize: 12 },
-  cardTitle: { color: "#f9f7ff", fontFamily: "serif", fontSize: 23, fontWeight: "700" },
+  cardTitle: { color: "#f9f7ff", fontFamily: "serif", fontSize: 23, lineHeight: 28, fontWeight: "700" },
   cardDetail: { color: "#cbd3e8", fontSize: 14, lineHeight: 19 },
   chevron: { color: "#b8e6f6", fontSize: 26 },
   webHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: "#ffffff10", borderBottomWidth: 1, borderColor: "#ffffff23" },

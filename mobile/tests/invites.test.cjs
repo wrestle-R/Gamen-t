@@ -43,3 +43,10 @@ test("server configuration must be an origin", () => {
   assert.equal(configuredOrigin("ftp://localhost:3211"), null)
   assert.equal(parseInvite("gament:///games/tic-tac-toe?room=AB12CD", null), null)
 })
+
+test("invalid links explain why they cannot be opened", () => {
+  const { validateInvite } = require("../.expo/tests/mobile/invites.js")
+  assert.match(validateInvite("", origin).error, /Paste a room/)
+  assert.match(validateInvite("gament:///games/wordle?room=AB12CD", origin).error, /solo/)
+  assert.match(validateInvite("gament:///games/tic-tac-toe?room=X", origin).error, /six-character/)
+})
