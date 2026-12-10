@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo, useState } from "react"
+import { useRef, useState } from "react"
 
 const WORDS = ["PARTY", "GLASS", "PIXEL", "GAMES", "QUEST", "TEAMS", "SCORE"]
 
@@ -41,18 +41,20 @@ export default function WordlePage() {
   const [results, setResults] = useState<CellState[][]>([])
   const [message, setMessage] = useState("")
 
-  const finished = useMemo(
-    () => guesses.includes(answer) || guesses.length >= 6,
-    [answer, guesses]
-  )
-
+  const input = useRef<HTMLInputElement>(null)
   const won = guesses.includes(answer)
+  const finished = won || guesses.length >= 6
 
   const submit = () => {
     const clean = guess.trim().toUpperCase()
     if (finished) return
-    if (clean.length !== 5) {
+    if (!/^[A-Z]{5}$/.test(clean)) {
       setMessage("Enter a five-letter word.")
+      return
+    }
+
+    if (guesses.includes(clean)) {
+      setMessage("You already tried that word.")
       return
     }
 
@@ -71,7 +73,9 @@ export default function WordlePage() {
   }
 
   const reset = () => {
-    setAnswer(WORDS[Math.floor(Math.random() * WORDS.length)])
+    const otherWords = WORDS.filter((word) => word !== answer)
+    setAnswer(otherWords[Math.floor(Math.random() * otherWords.length)])
+    requestAnimationFrame(() => input.current?.focus())
     setGuess("")
     setGuesses([])
     setResults([])
@@ -92,7 +96,7 @@ export default function WordlePage() {
         <div className="absolute top-40 right-[-10%] h-[30rem] w-[30rem] rounded-full bg-accent/20" />
       </div>
 
-      <header className="relative z-10 mx-4 mt-2 lg:mx-8">
+      <header data-native-hide className="relative z-10 mx-4 mt-2 lg:mx-8">
         <nav className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
           <Link
             href="/games"
@@ -117,7 +121,7 @@ export default function WordlePage() {
         </section>
 
         <section className="glass-base spectacle-grid space-y-4 p-5 md:p-7">
-          <div className="space-y-2">
+          <div className="mx-auto max-w-xs space-y-2">
             {Array.from({ length: 6 }).map((_, rowIndex) => {
               const rowGuess = guesses[rowIndex] ?? ""
               const rowResult = results[rowIndex]
@@ -126,9 +130,26 @@ export default function WordlePage() {
                   {Array.from({ length: 5 }).map((__, colIndex) => (
                     <div
                       key={`cell-${rowIndex}-${colIndex}`}
-                      className={`glass-surface flex h-12 items-center justify-center border font-mono text-lg font-semibold ${cellClass(rowResult?.[colIndex])}`}
+                      className={`glass-surface relative flex aspect-square items-center justify-center border font-mono text-lg font-semibold ${cellClass(rowResult?.[colIndex])}`}
                     >
                       {rowGuess[colIndex] ?? ""}
+                      {rowResult && (
+                        <>
+                          <span className="sr-only">
+                            , {rowResult[colIndex]}
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="absolute right-1 bottom-0.5 text-[10px]"
+                          >
+                            {
+                              { correct: "✓", present: "↔", absent: "–" }[
+                                rowResult[colIndex]
+                              ]
+                            }
+                          </span>
+                        </>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -136,34 +157,49 @@ export default function WordlePage() {
             })}
           </div>
 
-          <div className="flex gap-2">
+          <p className="glass-body text-center font-mono text-xs">
+            ✓ Correct spot / ↔ Different spot / – Absent
+          </p>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              submit()
+            }}
+            className="flex flex-wrap gap-2"
+          >
             <input
+              ref={input}
+              aria-label="Five-letter guess"
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
               value={guess}
               onChange={(event) => setGuess(event.target.value.toUpperCase())}
               maxLength={5}
               placeholder="ENTER WORD"
-              className="glass-surface w-full px-3 py-2 font-mono text-xs tracking-[0.16em] uppercase outline-none"
+              className="glass-surface min-w-24 flex-1 px-3 py-2 font-mono text-base tracking-[0.16em] uppercase"
               disabled={finished}
             />
             <button
-              type="button"
-              onClick={submit}
+              type="submit"
               disabled={finished}
-              className="glass-surface px-4 py-2 font-mono text-xs tracking-[0.14em] uppercase disabled:opacity-60"
+              className="glass-surface min-h-11 px-4 py-2 font-mono text-xs tracking-[0.14em] uppercase disabled:opacity-60"
             >
               Guess
             </button>
             <button
               type="button"
               onClick={reset}
-              className="glass-surface px-4 py-2 font-mono text-xs tracking-[0.14em] uppercase"
+              className="glass-surface min-h-11 px-4 py-2 font-mono text-xs tracking-[0.14em] uppercase"
             >
               Reset
             </button>
-          </div>
+          </form>
 
           {message ? (
-            <p className="glass-body font-mono text-xs">{message}</p>
+            <p role="status" className="glass-body font-mono text-xs">
+              {message}
+            </p>
           ) : null}
           {won ? (
             <Link
