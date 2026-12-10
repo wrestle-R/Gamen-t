@@ -82,13 +82,6 @@ export default function WordlePage() {
     setMessage("")
   }
 
-  const cellClass = (state?: CellState) => {
-    if (state === "correct") return "bg-emerald-500/35 border-emerald-300/40"
-    if (state === "present") return "bg-amber-500/35 border-amber-300/40"
-    if (state === "absent") return "bg-slate-600/35 border-slate-300/20"
-    return "bg-white/10 border-white/20"
-  }
-
   return (
     <div className="relative flex min-h-svh flex-col overflow-hidden bg-background">
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -130,7 +123,8 @@ export default function WordlePage() {
                   {Array.from({ length: 5 }).map((__, colIndex) => (
                     <div
                       key={`cell-${rowIndex}-${colIndex}`}
-                      className={`glass-surface relative flex aspect-square items-center justify-center border font-mono text-lg font-semibold ${cellClass(rowResult?.[colIndex])}`}
+                      data-result={rowResult?.[colIndex]}
+                      className="glass-surface puzzle-tile relative flex aspect-square items-center justify-center font-mono text-lg font-semibold"
                     >
                       {rowGuess[colIndex] ?? ""}
                       {rowResult && (
@@ -176,21 +170,21 @@ export default function WordlePage() {
               value={guess}
               onChange={(event) => setGuess(event.target.value.toUpperCase())}
               maxLength={5}
-              placeholder="ENTER WORD"
-              className="glass-surface min-w-24 flex-1 px-3 py-2 font-mono text-base tracking-[0.16em] uppercase"
+              placeholder="Enter word"
+              className="glass-surface w-full px-3 py-2 font-mono text-base tracking-wider uppercase sm:w-auto sm:min-w-24 sm:flex-1"
               disabled={finished}
             />
             <button
               type="submit"
               disabled={finished}
-              className="glass-surface min-h-11 px-4 py-2 font-mono text-xs tracking-[0.14em] uppercase disabled:opacity-60"
+              className="glass-surface glass-action min-h-11 flex-1 px-4 py-2 font-mono text-xs tracking-[0.14em] uppercase disabled:opacity-80 sm:flex-none"
             >
               Guess
             </button>
             <button
               type="button"
               onClick={reset}
-              className="glass-surface min-h-11 px-4 py-2 font-mono text-xs tracking-[0.14em] uppercase"
+              className="glass-surface min-h-11 flex-1 px-4 py-2 font-mono text-xs tracking-[0.14em] uppercase sm:flex-none"
             >
               Reset
             </button>
