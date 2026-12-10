@@ -36,19 +36,24 @@ const navigationBridge = `
   }, true);
   true;
 `
-const tabs = ["All games", "Rooms", "Solo"] as const
+const soloGames = gameCatalog.filter((game) => game.mode === "single-device")
+const tabs = [
+  { title: "All games", games: gameCatalog },
+  { title: "Rooms", games: roomGames },
+  { title: "Solo", games: soloGames },
+] as const
 
-type Tab = (typeof tabs)[number]
+type Tab = (typeof tabs)[number]["title"]
 
 const marks: Record<string, string> = {
   "truth-or-dare": "?!",
   "never-have-i-ever": "×",
   "one-word-story": "Aa",
-  "simple-mafia": "♠",
-  "typing-race": "⌨",
-  "reaction-speed-tap": "↯",
+  "simple-mafia": "M",
+  "typing-race": "T",
+  "reaction-speed-tap": "R",
   "jeopardy-lite": "?",
-  "tic-tac-toe": "×○",
+  "tic-tac-toe": "XO",
   "speed-tap": "»",
   wordle: "W",
 }
@@ -57,22 +62,26 @@ function GlassButton({
   label,
   onPress,
   selected,
+  expanded,
+  prominent,
   children,
 }: {
   label: string
   onPress: () => void
   selected?: boolean
+  expanded?: boolean
+  prominent?: boolean
   children?: ReactNode
 }) {
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={selected === undefined ? "button" : "tab"}
       accessibilityLabel={label}
-      accessibilityState={selected === undefined ? undefined : { selected }}
+      accessibilityState={{ selected, expanded }}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        selected && styles.selectedButton,
+        (selected || prominent) && styles.selectedButton,
         pressed && styles.pressed,
       ]}
     >
@@ -82,19 +91,21 @@ function GlassButton({
 }
 
 function GameCard({ game, open }: { game: CatalogGame; open: () => void }) {
+  const mode = game.mode === "multiplayer" ? "Room" : "Solo"
+
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Play ${game.name}`}
-      accessibilityHint={game.tagline}
+      accessibilityHint={`${mode}. ${game.category}. ${game.tagline}`}
       onPress={open}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
       <View importantForAccessibility="no-hide-descendants" style={styles.mark}>
-        <Text style={styles.markText}>{marks[game.id]}</Text>
+        <Text allowFontScaling={false} style={styles.markText}>{marks[game.id] ?? game.name[0]}</Text>
       </View>
       <View style={styles.cardCopy}>
-        <Text style={styles.category}>{game.category}</Text>
+        <Text style={styles.category}>{mode} · {game.category}</Text>
         <Text style={styles.cardTitle}>{game.name}</Text>
         <Text style={styles.cardDetail}>{game.tagline}</Text>
       </View>
@@ -111,6 +122,7 @@ function Arcade() {
   const [inviteError, setInviteError] = useState("")
   const [pageError, setPageError] = useState(false)
   const [pageKey, setPageKey] = useState(0)
+  const arcadeScroll = useRef<ScrollView>(null)
   const webview = useRef<WebView>(null)
   const webCanGoBack = useRef(false)
 
@@ -159,7 +171,7 @@ function Arcade() {
     openGame(next)
   }
 
-  const visible = tab === "Rooms" ? roomGames : tab === "Solo" ? gameCatalog.filter((game) => game.mode === "single-device") : gameCatalog
+  const visible = tabs.find((item) => item.title === tab)?.games ?? gameCatalog
 
   return (
     <LinearGradient colors={["#192740", "#101423", "#1e1629"]} style={styles.fill}>
@@ -171,7 +183,7 @@ function Arcade() {
               <GlassButton label="Back to arcade" onPress={() => setScreen(null)}>
                 <Text style={styles.buttonText}>‹ Arcade</Text>
               </GlassButton>
-              <Text style={styles.webTitle}>{screen.title}</Text>
+              <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.webTitle}>{screen.title}</Text>
             </View>
             {!gameOrigin || pageError ? (
               <View style={styles.empty}>
@@ -229,15 +241,16 @@ function Arcade() {
             behavior={Platform.OS === "ios" ? "padding" : undefined}
           >
             <ScrollView
+              ref={arcadeScroll}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.content}
             >
               <View style={styles.hero}>
                 <View style={styles.brandRow}>
                   <Text style={styles.brand}>Gamen&apos;t</Text>
-                  <GlassButton label={inviteOpen ? "Close invite" : "Join invite"} onPress={() => setInviteOpen((open) => !open)} />
+                  <GlassButton label={inviteOpen ? "Close invite" : "Join invite"} expanded={inviteOpen} onPress={() => setInviteOpen((open) => !open)} />
                 </View>
-                <Text accessibilityRole="header" style={styles.heading}>Pick a game.</Text>
+                <Text accessibilityRole="header" maxFontSizeMultiplier={1.35} style={styles.heading}>Pick a game.</Text>
                 <Text style={styles.heroText}>Play solo or open a room with friends.</Text>
                 {inviteOpen && (
                   <View style={styles.invite}>
@@ -259,13 +272,21 @@ function Arcade() {
                       style={styles.input}
                     />
                     {inviteError ? <Text accessibilityLiveRegion="polite" style={styles.error}>{inviteError}</Text> : null}
-                    <GlassButton label="Open room" onPress={submitInvite} />
+                    <GlassButton label="Open room" prominent onPress={submitInvite} />
                   </View>
                 )}
               </View>
-              <View style={styles.tabs}>
-                {tabs.map((item) => (
-                  <GlassButton key={item} label={item} selected={tab === item} onPress={() => setTab(item)} />
+              <View role="tablist" style={styles.tabs}>
+                {tabs.map(({ title, games }) => (
+                  <GlassButton
+                    key={title}
+                    label={`${title} (${games.length})`}
+                    selected={tab === title}
+                    onPress={() => {
+                      setTab(title)
+                      arcadeScroll.current?.scrollTo({ y: 0, animated: false })
+                    }}
+                  />
                 ))}
               </View>
               {visible.map((game) => (
@@ -290,7 +311,7 @@ export default function App() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { padding: 18, gap: 12, width: "100%", maxWidth: 720, alignSelf: "center" },
-  hero: { padding: 18, borderRadius: 27, borderWidth: 1, borderColor: "#ffffff34", backgroundColor: "#ffffff12", gap: 10 },
+  hero: { padding: 18, borderRadius: 27, borderWidth: 1, borderColor: "#ffffff42", backgroundColor: "#ffffff18", gap: 10 },
   brandRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 },
   brand: { color: "#bceeff", fontSize: 16, fontWeight: "700", letterSpacing: 1 },
   heading: { color: "#f8f7ff", fontFamily: "serif", fontSize: 40, fontWeight: "700" },
@@ -299,11 +320,11 @@ const styles = StyleSheet.create({
   input: { borderRadius: 14, borderWidth: 1, borderColor: "#ffffff38", paddingHorizontal: 12, paddingVertical: 12, color: "#faf7ff", backgroundColor: "#101423", fontSize: 16 },
   error: { color: "#ffd8e3", fontSize: 14 },
   tabs: { flexDirection: "row", gap: 8, flexWrap: "wrap", paddingVertical: 3 },
-  button: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: "#ffffff32", backgroundColor: "#ffffff14", alignItems: "center", justifyContent: "center", minHeight: 44 },
+  button: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: "#ffffff32", backgroundColor: "#ffffff14", alignItems: "center", justifyContent: "center", minHeight: 48, minWidth: 48 },
   selectedButton: { borderColor: "#98dbed90", backgroundColor: "#8bd7f22c" },
   buttonText: { color: "#f6f8ff", fontSize: 14, fontWeight: "600" },
   pressed: { backgroundColor: "#c8ebff37", borderColor: "#d9f1ff95" },
-  card: { alignItems: "center", flexDirection: "row", padding: 14, gap: 13, borderRadius: 21, borderWidth: 1, borderColor: "#ffffff32", backgroundColor: "#ffffff13" },
+  card: { alignItems: "flex-start", flexDirection: "row", padding: 14, gap: 13, borderRadius: 21, borderWidth: 1, borderColor: "#ffffff32", backgroundColor: "#ffffff10" },
   mark: { width: 46, height: 46, borderRadius: 15, borderWidth: 1, borderColor: "#b7f0ff60", alignItems: "center", justifyContent: "center", backgroundColor: "#8ecfe322" },
   markText: { color: "#c4f1ff", fontSize: 21, fontWeight: "700" },
   cardCopy: { flex: 1, gap: 4 },
@@ -311,7 +332,7 @@ const styles = StyleSheet.create({
   cardTitle: { color: "#f9f7ff", fontFamily: "serif", fontSize: 23, fontWeight: "700" },
   cardDetail: { color: "#cbd3e8", fontSize: 14, lineHeight: 19 },
   chevron: { color: "#b8e6f6", fontSize: 26 },
-  webHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: "#151d31", borderBottomWidth: 1, borderColor: "#ffffff23" },
+  webHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: "#ffffff10", borderBottomWidth: 1, borderColor: "#ffffff23" },
   webTitle: { flex: 1, color: "#f8f7ff", fontFamily: "serif", fontSize: 21, fontWeight: "700" },
   web: { flex: 1, backgroundColor: "#101423" },
   loading: { ...StyleSheet.absoluteFillObject, justifyContent: "center", backgroundColor: "#101423" },
