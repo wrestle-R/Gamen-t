@@ -325,7 +325,11 @@ function Arcade() {
             </View>
             {!gameOrigin || pageError ? (
               <View style={[styles.hero, styles.empty]}>
-                <Text accessibilityRole="header" style={styles.cardTitle}>
+                <Text
+                  accessibilityRole="header"
+                  accessibilityLiveRegion="polite"
+                  style={styles.cardTitle}
+                >
                   {pageError === "timeout"
                     ? "The game took too long to load"
                     : pageError === "renderer"
@@ -502,7 +506,13 @@ function Arcade() {
                             setInviteError("");
                           }}
                         >
-                          <Text style={styles.buttonText}>Clear</Text>
+                          <Text
+                            style={styles.buttonText}
+                            maxFontSizeMultiplier={1.3}
+                            numberOfLines={1}
+                          >
+                            Clear
+                          </Text>
                         </GlassButton>
                       )}
                     </View>
