@@ -1,72 +1,78 @@
 import { createClient } from "@supabase/supabase-js"
 import { NextResponse } from "next/server"
 
-type SimpleSignupPayload = {
-  email?: string
-  password?: string
+function error(message: string, status: number) {
+  return NextResponse.json({ error: message }, { status })
 }
 
-function isValidHttpUrl(value: string | undefined): value is string {
-  if (!value) return false
-
+function getAuthUrl(value: string | undefined) {
   try {
-    const url = new URL(value)
+    const url = new URL(value ?? "")
     return url.protocol === "http:" || url.protocol === "https:"
+      ? url.href
+      : null
   } catch {
-    return false
+    return null
   }
 }
 
 export async function POST(request: Request) {
-  const { email, password } = (await request.json()) as SimpleSignupPayload
-
-  if (!email || !password) {
-    return NextResponse.json({ error: "Email and password are required." }, { status: 400 })
+  const body: unknown = await request.json().catch(() => null)
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    return error("Expected a JSON object.", 400)
+  const { email, password } = body as Record<string, unknown>
+  const address = typeof email === "string" ? email.trim() : ""
+  if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+    return error("Enter a valid email address.", 400)
+  }
+  if (
+    typeof password !== "string" ||
+    password.length < 6 ||
+    password.length > 72
+  ) {
+    return error("Use a password between 6 and 72 characters.", 400)
   }
 
-  if (password.length < 6) {
-    return NextResponse.json(
-      { error: "Password must be at least 6 characters long." },
-      { status: 400 }
-    )
-  }
-
-  const supabaseUrl = process.env.API_URL
+  const url = getAuthUrl(process.env.API_URL)
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-
-  if (!isValidHttpUrl(supabaseUrl) || !serviceRoleKey) {
-    return NextResponse.json(
-      {
-        error:
-          "Simple signup is not configured. Set API_URL and SUPABASE_SERVICE_ROLE_KEY in .env.",
-      },
-      { status: 500 }
+  if (!url || !serviceRoleKey) {
+    return error(
+      "Account creation is unavailable. You can still play as a guest.",
+      503
     )
   }
 
-  const admin = createClient(supabaseUrl, serviceRoleKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  })
-
-  const { error } = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-  })
-
-  if (error) {
-    if (error.status === 422 || /already|exists|registered/i.test(error.message)) {
-      return NextResponse.json(
-        { error: "Account already exists. Please sign in instead." },
-        { status: 409 }
+  try {
+    const admin = createClient(url, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+    const { error: signupError } = await admin.auth.admin.createUser({
+      email: address,
+      password,
+      email_confirm: true,
+    })
+    if (!signupError) return NextResponse.json({ ok: true }, { status: 201 })
+    if (
+      signupError.code === "email_exists" ||
+      signupError.code === "user_already_exists"
+    ) {
+      return error("An account already exists. Sign in instead.", 409)
+    }
+    if (signupError.status === 429)
+      return error("Too many attempts. Try again in a minute.", 429)
+    if (
+      !signupError.status ||
+      signupError.status >= 500 ||
+      signupError.status === 401 ||
+      signupError.status === 403
+    ) {
+      return error(
+        "Account creation is temporarily unavailable. Try again.",
+        503
       )
     }
-
-    return NextResponse.json({ error: error.message }, { status: 400 })
+    return error(signupError.message, 400)
+  } catch {
+    return error("Account creation is temporarily unavailable. Try again.", 503)
   }
-
-  return NextResponse.json({ ok: true })
 }
