@@ -466,3 +466,34 @@ nav a.glass-heading {
 input.glass-surface::placeholder {
   color: color-mix(in srgb, var(--foreground) 70%, transparent);
 }
+
+[data-native-only] {
+  display: none;
+}
+
+html[data-gament-native] [data-native-only] {
+  display: inline-flex;
+}
+
+html[data-gament-native] [data-native-game-content] {
+  padding-block: 0.75rem;
+  gap: 0.75rem;
+}
+
+html[data-gament-native] [data-native-game-intro],
+html[data-gament-native] [data-wordle-panel] {
+  padding: 0.875rem;
+}
+
+html[data-gament-native] [data-wordle-grid] {
+  max-width: min(100%, 14rem);
+}
+
+html[data-gament-native] [data-wordle-guess] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+html[data-gament-native] [data-wordle-guess] > * {
+  letter-spacing: normal;
+}

@@ -13,6 +13,7 @@ type Connection = {
   user: ReturnType<typeof ensureDemoUser> | null
   room: DemoRoomSnapshot | null
   error: string
+  retryable?: boolean
 }
 
 export function useRoom(gameId: DemoGameId, roomCode: string) {
@@ -66,6 +67,7 @@ export function useRoom(gameId: DemoGameId, roomCode: string) {
           user,
           room: result.retryable ? prev.room : null,
           error: result.error ?? "Unable to open the room.",
+          retryable: result.retryable,
         }))
         if (!result.retryable) return
       }
@@ -140,7 +142,7 @@ export function useRoom(gameId: DemoGameId, roomCode: string) {
     actionError,
     loading: Boolean(roomCode && !connection.room && !connection.error),
     busy: busy || Boolean(connection.error),
-    retry: connection.error ? retry : undefined,
+    retry: connection.retryable ? retry : undefined,
     submitGameAction,
   }
 }

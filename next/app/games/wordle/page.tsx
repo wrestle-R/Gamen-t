@@ -100,12 +100,24 @@ export default function WordlePage() {
         </nav>
       </header>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
-        <section className="glass-base spectacle-grid space-y-3 p-6 md:p-8">
-          <p className="glass-surface glass-body w-fit px-3 py-1 font-mono text-[10px] tracking-[0.25em] uppercase">
+      <main
+        data-native-game-content
+        className="relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 md:px-8 md:py-8"
+      >
+        <section
+          data-native-game-intro
+          className="glass-base spectacle-grid space-y-3 p-6 md:p-8"
+        >
+          <p
+            data-native-hide
+            className="glass-surface glass-body w-fit px-3 py-1 font-mono text-[10px] tracking-[0.25em] uppercase"
+          >
             Instant Single-Device Games
           </p>
-          <h1 className="glass-heading font-serif text-4xl leading-[0.95] tracking-tight md:text-6xl">
+          <h1
+            data-native-hide
+            className="glass-heading font-serif text-4xl leading-[0.95] tracking-tight md:text-6xl"
+          >
             Wordle
           </h1>
           <p className="glass-body font-mono text-sm">
@@ -113,8 +125,11 @@ export default function WordlePage() {
           </p>
         </section>
 
-        <section className="glass-base spectacle-grid space-y-4 p-5 md:p-7">
-          <div className="mx-auto max-w-xs space-y-2">
+        <section
+          data-wordle-panel
+          className="glass-base spectacle-grid space-y-4 p-5 md:p-7"
+        >
+          <div data-wordle-grid className="mx-auto max-w-xs space-y-2">
             {Array.from({ length: 6 }).map((_, rowIndex) => {
               const rowGuess = guesses[rowIndex] ?? ""
               const rowResult = results[rowIndex]
@@ -154,7 +169,13 @@ export default function WordlePage() {
           <p className="glass-body text-center font-mono text-xs">
             ✓ Correct spot / ↔ Different spot / – Absent
           </p>
+          {message ? (
+            <p role="status" className="glass-body font-mono text-xs">
+              {message}
+            </p>
+          ) : null}
           <form
+            data-wordle-guess
             onSubmit={(event) => {
               event.preventDefault()
               submit()
@@ -166,12 +187,14 @@ export default function WordlePage() {
               aria-label="Five-letter guess"
               autoCapitalize="characters"
               autoComplete="off"
+              autoCorrect="off"
+              enterKeyHint="go"
               spellCheck={false}
               value={guess}
               onChange={(event) => setGuess(event.target.value.toUpperCase())}
               maxLength={5}
               placeholder="Enter word"
-              className="glass-surface w-full px-3 py-2 font-mono text-base tracking-wider uppercase sm:w-auto sm:min-w-24 sm:flex-1"
+              className="glass-surface min-h-11 w-full px-3 py-2 font-mono text-base tracking-wider uppercase sm:w-auto sm:min-w-24 sm:flex-1"
               disabled={finished}
             />
             <button
@@ -190,11 +213,6 @@ export default function WordlePage() {
             </button>
           </form>
 
-          {message ? (
-            <p role="status" className="glass-body font-mono text-xs">
-              {message}
-            </p>
-          ) : null}
           {won ? (
             <Link
               href="/victory?game=wordle"
