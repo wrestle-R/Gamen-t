@@ -1,12 +1,14 @@
 import Link from "next/link"
 
+import { findGame } from "@/lib/game-catalog"
+
 export default async function VictoryPage({
   searchParams,
 }: {
   searchParams: Promise<{ game?: string }>
 }) {
   const params = await searchParams
-  const game = params.game || "your match"
+  const game = params.game ? findGame(params.game) : undefined
 
   return (
     <div className="relative flex min-h-svh flex-col overflow-hidden bg-background">
@@ -25,10 +27,18 @@ export default async function VictoryPage({
             You Won
           </h1>
           <p className="glass-body mx-auto max-w-xl font-mono text-sm md:text-base">
-            Great round in {game}. Keep the streak going.
+            Great round{game ? ` in ${game.name}` : ""}.
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            {game && (
+              <Link
+                href={game.route}
+                className="glass-surface glass-action px-5 py-3 font-mono text-xs tracking-[0.16em] uppercase"
+              >
+                Play Again
+              </Link>
+            )}
             <Link
               href="/games"
               className="glass-surface px-5 py-3 font-mono text-xs tracking-[0.16em] uppercase"
