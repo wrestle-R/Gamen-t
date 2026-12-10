@@ -1,10 +1,14 @@
+import type { Metadata } from "next"
 import { Geist, Geist_Mono, Merriweather } from "next/font/google"
 
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/utils"
 
-const merriweather = Merriweather({subsets:['latin'],variable:'--font-serif'});
+const merriweather = Merriweather({
+  subsets: ["latin"],
+  variable: "--font-serif",
+})
 
 const fontSans = Geist({
   subsets: ["latin"],
@@ -16,6 +20,12 @@ const fontMono = Geist_Mono({
   variable: "--font-mono",
 })
 
+export const metadata: Metadata = {
+  title: "Gamen’t",
+  description:
+    "Play party games, duels, and a solo word puzzle. Create a room and invite your friends.",
+}
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -25,10 +35,19 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn("antialiased", fontSans.variable, fontMono.variable, "font-serif", merriweather.variable)}
+      className={cn(
+        "antialiased",
+        fontSans.variable,
+        fontMono.variable,
+        "font-serif",
+        merriweather.variable
+      )}
     >
       <body>
-        <svg style={{ position: "absolute", width: 0, height: 0 }} aria-hidden="true">
+        <svg
+          style={{ position: "absolute", width: 0, height: 0 }}
+          aria-hidden="true"
+        >
           <defs>
             <filter id="liquid-refraction">
               <feTurbulence
@@ -41,7 +60,7 @@ export default function RootLayout({
               <feDisplacementMap
                 in="SourceGraphic"
                 in2="noise"
-                scale="{18}"
+                scale={18}
                 xChannelSelector="R"
                 yChannelSelector="G"
               />
