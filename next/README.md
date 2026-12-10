@@ -16,9 +16,11 @@ Open [the local arcade](http://127.0.0.1:3211/games). Use a second browser profi
 
 Rooms are temporary. Keep this Next.js process running during a match. A room closes after everyone disconnects, and a server restart clears the room list.
 
+Vercel production uses shared PostgreSQL room state. Connect a database that provides `POSTGRES_URL` to the project before deploying. The room API creates its table on first use.
+
 ## Optional accounts
 
-Copy `.env.example` to `.env.local` and set `API_URL` and `SUPABASE_ANON_KEY` to your Supabase Auth project values. Set the server-only `SUPABASE_SERVICE_ROLE_KEY` if you want this app to create accounts without email confirmation. Restart the app after changing the environment.
+Copy `.env.example` to `.env.local` and set `API_URL` and `SUPABASE_ANON_KEY` to your Supabase Auth project values. Enable email confirmation in Supabase Auth and set its Site URL to the Gamen’t web origin. Restart the app after changing the environment.
 
 The Android development app uses this same server. See [mobile setup](../mobile/README.md).
 

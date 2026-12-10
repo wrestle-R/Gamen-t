@@ -3,6 +3,7 @@
 import Link from "next/link"
 
 import { AccountControl } from "@/components/AccountControl"
+import { ThemeSelect } from "@/components/ThemeSelect"
 
 import {
   RoomLaunchControls,
@@ -34,6 +35,7 @@ export default function GamesPage() {
             Gamen&apos;t
           </Link>
           <div className="flex items-center gap-2">
+            <ThemeSelect />
             <Link
               href="/docs"
               className="glass-surface px-4 py-2 font-mono text-xs tracking-[0.16em] uppercase"

@@ -2,6 +2,7 @@ import Link from "next/link"
 
 import { roomGames } from "@/lib/game-catalog"
 import { GameLibraryShowcase } from "@/components/GameLibraryShowcase"
+import { ThemeSelect } from "@/components/ThemeSelect"
 
 export default function Page() {
   return (
@@ -27,7 +28,8 @@ export default function Page() {
           <p className="glass-heading font-mono text-lg font-bold tracking-[0.08em]">
             Gamen&apos;t
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ThemeSelect />
             <Link
               href="/docs"
               className="glass-surface px-2.5 py-2 font-mono text-xs tracking-[0.18em] whitespace-nowrap uppercase transition-transform hover:-translate-y-0.5 hover:bg-card/35 sm:px-4"

@@ -39,28 +39,26 @@ export default function RegisterPage() {
     setIsLoading(true)
 
     try {
-      const signupResponse = await fetch("/api/auth/simple-signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email, password }),
-      })
-
-      const signupResult = (await signupResponse.json()) as { error?: string }
-
-      if (!signupResponse.ok) {
-        setError(signupResult.error || "Unable to create account")
-        return
-      }
-
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email,
+      const { data, error: signupError } = await supabase.auth.signUp({
+        email: email.trim(),
         password,
       })
 
-      if (signInError) {
-        setMessage("Account created. Please sign in.")
+      if (signupError) {
+        if (signupError.status === 429) {
+          setError("Too many attempts. Try again in a minute.")
+        } else if (signupError.code === "weak_password") {
+          setError("Choose a stronger password and try again.")
+        } else {
+          setError(
+            "Couldn’t create an account. Try signing in or play as a guest."
+          )
+        }
+        return
+      }
+
+      if (!data.session) {
+        setMessage("Check your email for a confirmation link, then sign in.")
         return
       }
 
@@ -118,103 +116,103 @@ export default function RegisterPage() {
             </p>
           )}
           {isSupabaseConfigured && (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-            <label className="block">
-              <span className="glass-body mb-2 block font-mono text-xs tracking-wider uppercase">
-                Email
-              </span>
-              <input
-                id="email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                required
-                className="glass-surface w-full px-3 py-2 font-mono text-base text-foreground placeholder:text-foreground/65 focus:ring-1 focus:ring-white/40"
-                placeholder="you@example.com"
-              />
-            </label>
-
-            <div className="block">
-              <label
-                htmlFor="password"
-                className="glass-body mb-2 block font-mono text-xs tracking-wider uppercase"
-              >
-                Password
-              </label>
-              <div className="glass-surface password-field flex">
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+              <label className="block">
+                <span className="glass-body mb-2 block font-mono text-xs tracking-wider uppercase">
+                  Email
+                </span>
                 <input
-                  id="password"
-                  autoComplete="new-password"
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
                   required
-                  minLength={6}
-                  className="min-w-0 flex-1 bg-transparent px-3 py-2 font-mono text-base text-foreground placeholder:text-foreground/65"
-                  placeholder="Min. 6 characters"
+                  className="glass-surface w-full px-3 py-2 font-mono text-base text-foreground placeholder:text-foreground/65 focus:ring-1 focus:ring-white/40"
+                  placeholder="you@example.com"
                 />
-                <button
-                  type="button"
-                  aria-label="Password visibility"
-                  aria-pressed={showPassword}
-                  onClick={() => setShowPassword((value) => !value)}
-                  className="glass-body border-l border-white/20 px-3 font-mono text-[10px] tracking-wider uppercase transition-colors hover:bg-white/10"
-                >
-                  {showPassword ? "Hide" : "Show"}
-                </button>
-              </div>
-            </div>
-
-            <div className="block">
-              <label
-                htmlFor="confirm-password"
-                className="glass-body mb-2 block font-mono text-xs tracking-wider uppercase"
-              >
-                Confirm Password
               </label>
-              <div className="glass-surface password-field flex">
-                <input
-                  id="confirm-password"
-                  autoComplete="new-password"
-                  type={showConfirmPassword ? "text" : "password"}
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  required
-                  minLength={6}
-                  className="min-w-0 flex-1 bg-transparent px-3 py-2 font-mono text-base text-foreground placeholder:text-foreground/65"
-                  placeholder="Repeat password"
-                />
-                <button
-                  type="button"
-                  aria-label="Confirmation password visibility"
-                  aria-pressed={showConfirmPassword}
-                  onClick={() => setShowConfirmPassword((value) => !value)}
-                  className="glass-body border-l border-white/20 px-3 font-mono text-[10px] tracking-wider uppercase transition-colors hover:bg-white/10"
+
+              <div className="block">
+                <label
+                  htmlFor="password"
+                  className="glass-body mb-2 block font-mono text-xs tracking-wider uppercase"
                 >
-                  {showConfirmPassword ? "Hide" : "Show"}
-                </button>
+                  Password
+                </label>
+                <div className="glass-surface password-field flex">
+                  <input
+                    id="password"
+                    autoComplete="new-password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                    minLength={6}
+                    className="min-w-0 flex-1 bg-transparent px-3 py-2 font-mono text-base text-foreground placeholder:text-foreground/65"
+                    placeholder="Min. 6 characters"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Password visibility"
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((value) => !value)}
+                    className="glass-body border-l border-white/20 px-3 font-mono text-[10px] tracking-wider uppercase transition-colors hover:bg-white/10"
+                  >
+                    {showPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={isLoading || !isSupabaseConfigured}
-              className="glass-surface glass-action w-full px-4 py-3 font-mono text-xs font-semibold tracking-wider uppercase transition-transform hover:-translate-y-0.5 hover:bg-white/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isLoading ? "Creating..." : "Create account"}
-            </button>
+              <div className="block">
+                <label
+                  htmlFor="confirm-password"
+                  className="glass-body mb-2 block font-mono text-xs tracking-wider uppercase"
+                >
+                  Confirm Password
+                </label>
+                <div className="glass-surface password-field flex">
+                  <input
+                    id="confirm-password"
+                    autoComplete="new-password"
+                    type={showConfirmPassword ? "text" : "password"}
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    required
+                    minLength={6}
+                    className="min-w-0 flex-1 bg-transparent px-3 py-2 font-mono text-base text-foreground placeholder:text-foreground/65"
+                    placeholder="Repeat password"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Confirmation password visibility"
+                    aria-pressed={showConfirmPassword}
+                    onClick={() => setShowConfirmPassword((value) => !value)}
+                    className="glass-body border-l border-white/20 px-3 font-mono text-[10px] tracking-wider uppercase transition-colors hover:bg-white/10"
+                  >
+                    {showConfirmPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
+              </div>
 
-            {error ? (
-              <p className="glass-error font-mono text-xs" role="alert">
-                {error}
-              </p>
-            ) : null}
+              <button
+                type="submit"
+                disabled={isLoading || !isSupabaseConfigured}
+                className="glass-surface glass-action w-full px-4 py-3 font-mono text-xs font-semibold tracking-wider uppercase transition-transform hover:-translate-y-0.5 hover:bg-white/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isLoading ? "Creating..." : "Create account"}
+              </button>
 
-            {message ? (
-              <p className="glass-heading font-mono text-xs">{message}</p>
-            ) : null}
-          </form>
+              {error ? (
+                <p className="glass-error font-mono text-xs" role="alert">
+                  {error}
+                </p>
+              ) : null}
+
+              {message ? (
+                <p className="glass-heading font-mono text-xs">{message}</p>
+              ) : null}
+            </form>
           )}
 
           <Link

@@ -5,7 +5,7 @@
     "scheme": "gament",
     "version": "1.0.0",
     "orientation": "default",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#101423",
     "android": {
       "package": "com.gament.arcade",

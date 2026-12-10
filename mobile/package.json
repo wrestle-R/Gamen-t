@@ -9,8 +9,10 @@
     "test": "tsc invites.ts --outDir .expo/tests --module commonjs --target es2022 --skipLibCheck && node --test tests/*.test.cjs"
   },
   "dependencies": {
+    "@react-native-async-storage/async-storage": "^2.2.0",
     "expo": "~54.0.38",
     "expo-linear-gradient": "~15.0.8",
+    "expo-system-ui": "~6.0.9",
     "react": "19.1.0",
     "react-native": "0.81.5",
     "react-native-safe-area-context": "~5.6.0",
@@ -19,5 +21,9 @@
   "devDependencies": {
     "@types/react": "~19.1.10",
     "typescript": "~5.9.2"
+  },
+  "overrides": {
+    "postcss": "8.5.34",
+    "react-native": "$react-native"
   }
 }

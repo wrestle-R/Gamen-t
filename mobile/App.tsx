@@ -1,6 +1,9 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -19,6 +22,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useColorScheme,
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -45,15 +49,28 @@ const gameOrigin = configuredOrigin(
 const arcadeMessage = "gament:arcade";
 const gameLoadLimitMs = 12_000;
 type PageError = "load" | "timeout" | "renderer";
-const nativePageLayout = `
-  if (document.documentElement) document.documentElement.dataset.gamentNative = "true";
-  else document.addEventListener("readystatechange", function () {
-    document.documentElement.dataset.gamentNative = "true";
-  }, { once: true });
-  true;
-`;
+type Appearance = "system" | "light" | "dark";
+const appearanceKey = "gament-appearance";
+const appearances = {
+  system: { label: "System", next: "light" },
+  light: { label: "Light", next: "dark" },
+  dark: { label: "Dark", next: "system" },
+} as const;
+
+function nativePageLayout(mode: "light" | "dark") {
+  return `
+    (function () {
+      function apply() {
+        document.documentElement.dataset.gamentNative = "true";
+        document.documentElement.dataset.gamentAppearance = "${mode}";
+      }
+      if (document.documentElement) apply();
+      else document.addEventListener("readystatechange", apply, { once: true });
+    })();
+    true;
+  `;
+}
 const navigationBridge = `
-  ${nativePageLayout}
   document.addEventListener("click", function (event) {
     const anchor = event.target.closest && event.target.closest("a");
     if (anchor && anchor.origin === location.origin && anchor.pathname === "/games" && !anchor.search && !anchor.hash) {
@@ -92,6 +109,7 @@ function GlassButton({
   selected,
   expanded,
   prominent,
+  hint,
   children,
 }: {
   label: string;
@@ -99,12 +117,15 @@ function GlassButton({
   selected?: boolean;
   expanded?: boolean;
   prominent?: boolean;
+  hint?: string;
   children?: ReactNode;
 }) {
+  const styles = useContext(ArcadeStyles);
   return (
     <Pressable
       accessibilityRole={selected === undefined ? "button" : "tab"}
       accessibilityLabel={label}
+      accessibilityHint={hint}
       accessibilityState={{ selected, expanded }}
       onPress={onPress}
       style={({ pressed }) => [
@@ -123,6 +144,7 @@ function GlassButton({
 }
 
 function GameCard({ game, open }: { game: CatalogGame; open: () => void }) {
+  const styles = useContext(ArcadeStyles);
   const mode = game.mode === "multiplayer" ? "Room" : "Solo";
 
   return (
@@ -157,6 +179,17 @@ function GameCard({ game, open }: { game: CatalogGame; open: () => void }) {
 }
 
 function Arcade() {
+  const [appearance, setAppearance] = useState<Appearance>("system");
+  const editedAppearance = useRef(false);
+  const systemAppearance = useColorScheme();
+  const mode =
+    appearance === "system"
+      ? systemAppearance === "light"
+        ? "light"
+        : "dark"
+      : appearance;
+  const palette = palettes[mode];
+  const styles = themedStyles[mode];
   const [tab, setTab] = useState<Tab>("All games");
   const [screen, setScreen] = useState<GameScreen | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -173,6 +206,34 @@ function Arcade() {
   const arcadeScroll = useRef<ScrollView>(null);
   const webview = useRef<WebView>(null);
   const webCanGoBack = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void AsyncStorage.getItem(appearanceKey)
+      .then((value) => {
+        if (
+          active &&
+          !editedAppearance.current &&
+          (value === "light" || value === "dark")
+        )
+          setAppearance(value);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    webview.current?.injectJavaScript(nativePageLayout(mode));
+  }, [mode]);
+
+  function cycleAppearance() {
+    const next = appearances[appearance].next;
+    editedAppearance.current = true;
+    setAppearance(next);
+    void AsyncStorage.setItem(appearanceKey, next).catch(() => {});
+  }
 
   const stopWatchdog = useCallback(() => {
     if (loadWatchdog.current) clearTimeout(loadWatchdog.current);
@@ -296,267 +357,285 @@ function Arcade() {
   const visible = tabs.find((item) => item.title === tab)?.games ?? gameCatalog;
 
   return (
-    <LinearGradient
-      colors={["#192740", "#101423", "#1e1629"]}
-      style={styles.fill}
-    >
-      <StatusBar barStyle="light-content" />
-      <SafeAreaView style={styles.fill}>
-        {screen ? (
-          <>
-            <View style={styles.webHeader}>
-              <GlassButton label="Back to arcade" onPress={closeGame}>
-                <Text
-                  style={styles.buttonText}
-                  maxFontSizeMultiplier={1.3}
-                  numberOfLines={1}
-                >
-                  ‹ Arcade
-                </Text>
-              </GlassButton>
-              <Text
-                accessibilityRole="header"
-                maxFontSizeMultiplier={1.3}
-                numberOfLines={1}
-                style={styles.webTitle}
-              >
-                {pageTitle}
-              </Text>
-            </View>
-            {!gameOrigin || pageError ? (
-              <View style={[styles.hero, styles.empty]}>
+    <ArcadeStyles.Provider value={styles}>
+      <LinearGradient colors={palette.gradient} style={styles.fill}>
+        <StatusBar
+          barStyle={mode === "light" ? "dark-content" : "light-content"}
+        />
+        <SafeAreaView style={styles.fill}>
+          {screen ? (
+            <>
+              <View style={styles.webHeader}>
+                <GlassButton label="Back to arcade" onPress={closeGame}>
+                  <Text
+                    style={styles.buttonText}
+                    maxFontSizeMultiplier={1.3}
+                    numberOfLines={1}
+                  >
+                    ‹ Arcade
+                  </Text>
+                </GlassButton>
                 <Text
                   accessibilityRole="header"
-                  accessibilityLiveRegion="polite"
-                  style={styles.cardTitle}
+                  maxFontSizeMultiplier={1.3}
+                  numberOfLines={1}
+                  style={styles.webTitle}
                 >
-                  {pageError === "timeout"
-                    ? "The game took too long to load"
-                    : pageError === "renderer"
-                      ? "The game closed unexpectedly"
-                      : "Game server unavailable"}
+                  {pageTitle}
                 </Text>
-                <Text style={styles.cardDetail}>
-                  {gameOrigin
-                    ? "Check that the Gamen’t web server is running, then try again."
-                    : "Check the server URL in the mobile app’s settings file."}
-                </Text>
-                {gameOrigin && (
-                  <GlassButton
-                    label="Retry"
-                    prominent
-                    onPress={() => {
-                      setRetryUrl(currentUrl.current);
-                      beginPage();
-                    }}
-                  />
-                )}
               </View>
-            ) : (
-              <WebView
-                ref={webview}
-                key={`${screen.path}:${pageKey}`}
-                source={{
-                  uri: retryUrl ?? new URL(screen.path, gameOrigin).href,
-                }}
-                originWhitelist={["*"]}
-                setSupportMultipleWindows={false}
-                injectedJavaScriptBeforeContentLoaded={nativePageLayout}
-                injectedJavaScript={navigationBridge}
-                onMessage={({ nativeEvent }) => {
-                  if (
-                    nativeEvent.data === arcadeMessage &&
-                    pageKey === activeAttempt.current
-                  )
-                    closeGame();
-                }}
-                onShouldStartLoadWithRequest={({ url }) => {
-                  try {
-                    return new URL(url).origin === gameOrigin;
-                  } catch {
-                    return false;
+              {!gameOrigin || pageError ? (
+                <View style={[styles.hero, styles.empty]}>
+                  <Text
+                    accessibilityRole="header"
+                    accessibilityLiveRegion="polite"
+                    style={styles.cardTitle}
+                  >
+                    {pageError === "timeout"
+                      ? "The game took too long to load"
+                      : pageError === "renderer"
+                        ? "The game closed unexpectedly"
+                        : "Game server unavailable"}
+                  </Text>
+                  <Text style={styles.cardDetail}>
+                    {gameOrigin
+                      ? "Check that the Gamen’t web server is running, then try again."
+                      : "Check the server URL in the mobile app’s settings file."}
+                  </Text>
+                  {gameOrigin && (
+                    <GlassButton
+                      label="Retry"
+                      prominent
+                      onPress={() => {
+                        setRetryUrl(currentUrl.current);
+                        beginPage();
+                      }}
+                    />
+                  )}
+                </View>
+              ) : (
+                <WebView
+                  ref={webview}
+                  key={`${screen.path}:${pageKey}`}
+                  source={{
+                    uri: retryUrl ?? new URL(screen.path, gameOrigin).href,
+                  }}
+                  originWhitelist={["*"]}
+                  setSupportMultipleWindows={false}
+                  allowFileAccess={false}
+                  mixedContentMode="never"
+                  injectedJavaScriptBeforeContentLoaded={nativePageLayout(mode)}
+                  injectedJavaScript={nativePageLayout(mode) + navigationBridge}
+                  onMessage={({ nativeEvent }) => {
+                    if (
+                      nativeEvent.data === arcadeMessage &&
+                      pageKey === activeAttempt.current
+                    )
+                      closeGame();
+                  }}
+                  onShouldStartLoadWithRequest={({ url }) => {
+                    try {
+                      return new URL(url).origin === gameOrigin;
+                    } catch {
+                      return false;
+                    }
+                  }}
+                  onNavigationStateChange={({ canGoBack, url }) => {
+                    if (
+                      pageKey !== activeAttempt.current ||
+                      !url.startsWith(`${gameOrigin}/`)
+                    )
+                      return;
+                    const page = new URL(url);
+                    if (page.pathname === "/games") {
+                      closeGame();
+                      return;
+                    }
+                    currentUrl.current = url;
+                    webCanGoBack.current = canGoBack;
+                    const game = findGame(
+                      page.pathname.replace(/^\/games\//, ""),
+                    );
+                    setPageTitle(
+                      game?.name ??
+                        (page.pathname === "/docs"
+                          ? "Game rules"
+                          : page.pathname === "/victory"
+                            ? "Victory"
+                            : screen.title),
+                    );
+                  }}
+                  onLoadEnd={finishLoading}
+                  onError={({ nativeEvent }) =>
+                    failPage("load", nativeEvent.url)
                   }
-                }}
-                onNavigationStateChange={({ canGoBack, url }) => {
-                  if (
-                    pageKey !== activeAttempt.current ||
-                    !url.startsWith(`${gameOrigin}/`)
-                  )
-                    return;
-                  const page = new URL(url);
-                  if (page.pathname === "/games") {
-                    closeGame();
-                    return;
-                  }
-                  currentUrl.current = url;
-                  webCanGoBack.current = canGoBack;
-                  const game = findGame(
-                    page.pathname.replace(/^\/games\//, ""),
-                  );
-                  setPageTitle(
-                    game?.name ??
-                      (page.pathname === "/docs"
-                        ? "Game rules"
-                        : page.pathname === "/victory"
-                          ? "Victory"
-                          : screen.title),
-                  );
-                }}
-                onLoadEnd={finishLoading}
-                onError={({ nativeEvent }) => failPage("load", nativeEvent.url)}
-                onHttpError={({ nativeEvent }) => {
-                  if (nativeEvent.url.startsWith(`${gameOrigin}/`))
-                    failPage("load", nativeEvent.url);
-                }}
-                onRenderProcessGone={() => failPage("renderer")}
-                startInLoadingState
-                renderLoading={() => (
-                  <View style={styles.loading}>
-                    <View
-                      accessibilityState={{ busy: true }}
-                      style={[styles.hero, styles.loadingCard]}
-                    >
-                      <ActivityIndicator color="#ace7f6" size="large" />
-                      <Text
-                        accessibilityLiveRegion="polite"
-                        style={styles.buttonText}
+                  onHttpError={({ nativeEvent }) => {
+                    if (nativeEvent.url.startsWith(`${gameOrigin}/`))
+                      failPage("load", nativeEvent.url);
+                  }}
+                  onRenderProcessGone={() => failPage("renderer")}
+                  startInLoadingState
+                  renderLoading={() => (
+                    <View style={styles.loading}>
+                      <View
+                        accessibilityState={{ busy: true }}
+                        style={[styles.hero, styles.loadingCard]}
                       >
-                        Loading {pageTitle}…
-                      </Text>
+                        <ActivityIndicator
+                          color={palette.accent}
+                          size="large"
+                        />
+                        <Text
+                          accessibilityLiveRegion="polite"
+                          style={styles.buttonText}
+                        >
+                          Loading {pageTitle}…
+                        </Text>
+                      </View>
                     </View>
-                  </View>
-                )}
-                style={styles.web}
-              />
-            )}
-          </>
-        ) : (
-          <KeyboardAvoidingView
-            style={styles.fill}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-          >
-            <ScrollView
-              ref={arcadeScroll}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.content}
+                  )}
+                  style={styles.web}
+                />
+              )}
+            </>
+          ) : (
+            <KeyboardAvoidingView
+              style={styles.fill}
+              behavior={Platform.OS === "ios" ? "padding" : undefined}
             >
-              <View style={styles.hero}>
-                <View style={styles.brandRow}>
-                  <Text style={styles.brand}>Gamen&apos;t</Text>
-                  <GlassButton
-                    label={inviteOpen ? "Close invite" : "Join invite"}
-                    expanded={inviteOpen}
-                    onPress={() => {
-                      if (inviteOpen) closeInvite();
-                      else {
+              <ScrollView
+                ref={arcadeScroll}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.content}
+              >
+                <View style={styles.hero}>
+                  <View style={styles.brandRow}>
+                    <Text style={styles.brand}>Gamen&apos;t</Text>
+                    <GlassButton
+                      label={`Theme: ${appearances[appearance].label}`}
+                      hint={`Switch to ${appearances[appearances[appearance].next].label.toLowerCase()}`}
+                      onPress={cycleAppearance}
+                    />
+                    <GlassButton
+                      label={inviteOpen ? "Close invite" : "Join invite"}
+                      expanded={inviteOpen}
+                      onPress={() => {
+                        if (inviteOpen) closeInvite();
+                        else {
+                          arcadeScroll.current?.scrollTo({
+                            y: 0,
+                            animated: false,
+                          });
+                          setInviteOpen(true);
+                        }
+                      }}
+                    />
+                  </View>
+                  <Text
+                    accessibilityRole="header"
+                    maxFontSizeMultiplier={1.35}
+                    style={styles.heading}
+                  >
+                    Pick a game.
+                  </Text>
+                  <Text style={styles.heroText}>
+                    Play solo or open a room with friends.
+                  </Text>
+                  {inviteOpen && (
+                    <View style={styles.invite}>
+                      <Text
+                        importantForAccessibility="no"
+                        style={styles.cardDetail}
+                      >
+                        Room invite link
+                      </Text>
+                      <View style={styles.inviteInputRow}>
+                        <TextInput
+                          accessibilityLabel="Room invite link"
+                          autoFocus
+                          autoComplete="url"
+                          value={invite}
+                          onChangeText={(value) => {
+                            setInvite(value);
+                            setInviteError("");
+                          }}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          keyboardType="url"
+                          returnKeyType="go"
+                          onSubmitEditing={submitInvite}
+                          placeholder="Paste an invite link"
+                          placeholderTextColor={palette.placeholder}
+                          style={[
+                            styles.input,
+                            Boolean(inviteError) && styles.inputInvalid,
+                          ]}
+                        />
+                        {invite.length > 0 && (
+                          <GlassButton
+                            label="Clear invite link"
+                            onPress={() => {
+                              setInvite("");
+                              setInviteError("");
+                            }}
+                          >
+                            <Text
+                              style={styles.buttonText}
+                              maxFontSizeMultiplier={1.3}
+                              numberOfLines={1}
+                            >
+                              Clear
+                            </Text>
+                          </GlassButton>
+                        )}
+                      </View>
+                      {inviteError ? (
+                        <Text
+                          accessibilityLiveRegion="polite"
+                          style={styles.error}
+                        >
+                          {inviteError}
+                        </Text>
+                      ) : null}
+                      <GlassButton
+                        label="Open room"
+                        prominent={Boolean(invite.trim())}
+                        onPress={submitInvite}
+                      />
+                    </View>
+                  )}
+                </View>
+                <View role="tablist" style={styles.tabs}>
+                  {tabs.map(({ title, games }) => (
+                    <GlassButton
+                      key={title}
+                      label={`${title} (${games.length})`}
+                      selected={tab === title}
+                      onPress={() => {
+                        setTab(title);
                         arcadeScroll.current?.scrollTo({
                           y: 0,
                           animated: false,
                         });
-                        setInviteOpen(true);
-                      }
-                    }}
-                  />
-                </View>
-                <Text
-                  accessibilityRole="header"
-                  maxFontSizeMultiplier={1.35}
-                  style={styles.heading}
-                >
-                  Pick a game.
-                </Text>
-                <Text style={styles.heroText}>
-                  Play solo or open a room with friends.
-                </Text>
-                {inviteOpen && (
-                  <View style={styles.invite}>
-                    <Text
-                      importantForAccessibility="no"
-                      style={styles.cardDetail}
-                    >
-                      Room invite link
-                    </Text>
-                    <View style={styles.inviteInputRow}>
-                      <TextInput
-                        accessibilityLabel="Room invite link"
-                        autoFocus
-                        autoComplete="url"
-                        value={invite}
-                        onChangeText={(value) => {
-                          setInvite(value);
-                          setInviteError("");
-                        }}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        keyboardType="url"
-                        returnKeyType="go"
-                        onSubmitEditing={submitInvite}
-                        placeholder="Paste an invite link"
-                        placeholderTextColor="#9eacc5"
-                        style={[
-                          styles.input,
-                          Boolean(inviteError) && styles.inputInvalid,
-                        ]}
-                      />
-                      {invite.length > 0 && (
-                        <GlassButton
-                          label="Clear invite link"
-                          onPress={() => {
-                            setInvite("");
-                            setInviteError("");
-                          }}
-                        >
-                          <Text
-                            style={styles.buttonText}
-                            maxFontSizeMultiplier={1.3}
-                            numberOfLines={1}
-                          >
-                            Clear
-                          </Text>
-                        </GlassButton>
-                      )}
-                    </View>
-                    {inviteError ? (
-                      <Text
-                        accessibilityLiveRegion="polite"
-                        style={styles.error}
-                      >
-                        {inviteError}
-                      </Text>
-                    ) : null}
-                    <GlassButton
-                      label="Open room"
-                      prominent={Boolean(invite.trim())}
-                      onPress={submitInvite}
+                      }}
                     />
-                  </View>
-                )}
-              </View>
-              <View role="tablist" style={styles.tabs}>
-                {tabs.map(({ title, games }) => (
-                  <GlassButton
-                    key={title}
-                    label={`${title} (${games.length})`}
-                    selected={tab === title}
-                    onPress={() => {
-                      setTab(title);
-                      arcadeScroll.current?.scrollTo({ y: 0, animated: false });
-                    }}
+                  ))}
+                </View>
+                {visible.map((game) => (
+                  <GameCard
+                    key={game.id}
+                    game={game}
+                    open={() =>
+                      openGame({ title: game.name, path: game.route })
+                    }
                   />
                 ))}
-              </View>
-              {visible.map((game) => (
-                <GameCard
-                  key={game.id}
-                  game={game}
-                  open={() => openGame({ title: game.name, path: game.route })}
-                />
-              ))}
-            </ScrollView>
-          </KeyboardAvoidingView>
-        )}
-      </SafeAreaView>
-    </LinearGradient>
+              </ScrollView>
+            </KeyboardAvoidingView>
+          )}
+        </SafeAreaView>
+      </LinearGradient>
+    </ArcadeStyles.Provider>
   );
 }
 
@@ -568,153 +647,244 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  content: {
-    padding: 18,
-    gap: 12,
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
+const palettes = {
+  dark: {
+    gradient: ["#192740", "#101423", "#1e1629"],
+    heroBorder: "#ffffff42",
+    heroFill: "#ffffff18",
+    accent: "#bceeff",
+    heading: "#f8f7ff",
+    body: "#e0e2f1",
+    inputEdge: "#ffffff38",
+    text: "#faf7ff",
+    canvas: "#101423",
+    errorEdge: "#ff9bad",
+    invalidFill: "#331c2e",
+    errorText: "#ffe4ee",
+    errorPanelEdge: "#ff9bad80",
+    errorFill: "#5b2538",
+    edge: "#ffffff32",
+    buttonFill: "#ffffff14",
+    selectedEdge: "#98dbed90",
+    selectedFill: "#8bd7f22c",
+    buttonText: "#f6f8ff",
+    pressedFill: "#c8ebff37",
+    pressedEdge: "#d9f1ff95",
+    cardFill: "#ffffff10",
+    markEdge: "#b7f0ff60",
+    markFill: "#8ecfe322",
+    markText: "#c4f1ff",
+    category: "#bdc9e3",
+    cardTitle: "#f9f7ff",
+    detail: "#cbd3e8",
+    chevron: "#b8e6f6",
+    headerEdge: "#ffffff23",
+    placeholder: "#9eacc5",
   },
-  hero: {
-    padding: 18,
-    borderRadius: 27,
-    borderWidth: 1,
-    borderColor: "#ffffff42",
-    backgroundColor: "#ffffff18",
-    gap: 10,
+  light: {
+    gradient: ["#e0eefa", "#edf4fc", "#ede5f4"],
+    heroBorder: "#36577d41",
+    heroFill: "#ffffffaa",
+    accent: "#235c88",
+    heading: "#172b45",
+    body: "#334b68",
+    inputEdge: "#7892b1",
+    text: "#182740",
+    canvas: "#edf4fc",
+    errorEdge: "#a44863",
+    invalidFill: "#fff3f5",
+    errorText: "#7d193b",
+    errorPanelEdge: "#bd6983",
+    errorFill: "#fce4eb",
+    edge: "#54759b53",
+    buttonFill: "#f6faffbd",
+    selectedEdge: "#4f7caa",
+    selectedFill: "#cfe6f8",
+    buttonText: "#223b58",
+    pressedFill: "#c5def3",
+    pressedEdge: "#5482ab",
+    cardFill: "#f9fbffa6",
+    markEdge: "#789ec1",
+    markFill: "#d6e8f8",
+    markText: "#24527a",
+    category: "#435b7a",
+    cardTitle: "#172b45",
+    detail: "#394f6a",
+    chevron: "#2e6495",
+    headerEdge: "#54759b43",
+    placeholder: "#506783",
   },
-  brandRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  brand: {
-    color: "#bceeff",
-    fontSize: 16,
-    fontWeight: "700",
-    letterSpacing: 1,
-  },
-  heading: {
-    color: "#f8f7ff",
-    fontFamily: "serif",
-    fontSize: 40,
-    lineHeight: 46,
-    fontWeight: "700",
-  },
-  heroText: { color: "#e0e2f1", fontSize: 15, lineHeight: 22 },
-  invite: { gap: 8, marginTop: 8 },
-  inviteInputRow: { flexDirection: "row", alignItems: "stretch", gap: 8 },
-  input: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#ffffff38",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    color: "#faf7ff",
-    backgroundColor: "#101423",
-    fontSize: 16,
-  },
-  inputInvalid: { borderColor: "#ff9bad", backgroundColor: "#331c2e" },
-  error: {
-    color: "#ffe4ee",
-    fontSize: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#ff9bad80",
-    backgroundColor: "#5b2538",
-    padding: 10,
-  },
-  tabs: { flexDirection: "row", gap: 8, flexWrap: "wrap", paddingVertical: 3 },
-  button: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#ffffff32",
-    backgroundColor: "#ffffff14",
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: 48,
-    minWidth: 48,
-  },
-  selectedButton: { borderColor: "#98dbed90", backgroundColor: "#8bd7f22c" },
-  buttonText: { color: "#f6f8ff", fontSize: 14, fontWeight: "600" },
-  pressed: { backgroundColor: "#c8ebff37", borderColor: "#d9f1ff95" },
-  card: {
-    alignItems: "flex-start",
-    flexDirection: "row",
-    padding: 14,
-    gap: 13,
-    borderRadius: 21,
-    borderWidth: 1,
-    borderColor: "#ffffff32",
-    backgroundColor: "#ffffff10",
-  },
-  mark: {
-    width: 46,
-    height: 46,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: "#b7f0ff60",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#8ecfe322",
-  },
-  markText: { color: "#c4f1ff", fontSize: 21, fontWeight: "700" },
-  cardCopy: { flex: 1, gap: 4 },
-  category: { color: "#bdc9e3", fontSize: 12 },
-  cardTitle: {
-    color: "#f9f7ff",
-    fontFamily: "serif",
-    fontSize: 23,
-    lineHeight: 28,
-    fontWeight: "700",
-  },
-  cardDetail: { color: "#cbd3e8", fontSize: 14, lineHeight: 19 },
-  chevron: { color: "#b8e6f6", fontSize: 26 },
-  webHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: "#ffffff10",
-    borderBottomWidth: 1,
-    borderColor: "#ffffff23",
-  },
-  webTitle: {
-    flex: 1,
-    color: "#f8f7ff",
-    fontFamily: "serif",
-    fontSize: 21,
-    fontWeight: "700",
-  },
-  web: { flex: 1, backgroundColor: "#101423" },
-  loading: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: "center",
-    backgroundColor: "#101423",
-  },
-  loadingCard: {
-    alignSelf: "center",
-    alignItems: "center",
-    padding: 24,
-    marginHorizontal: 24,
-  },
-  empty: {
-    alignSelf: "center",
-    alignItems: "flex-start",
-    width: "90%",
-    maxWidth: 420,
-    marginVertical: "auto",
-    padding: 24,
-    gap: 12,
-  },
-});
+} as const;
+
+function createStyles(palette: (typeof palettes)["light" | "dark"]) {
+  return StyleSheet.create({
+    fill: { flex: 1 },
+    content: {
+      padding: 18,
+      gap: 12,
+      width: "100%",
+      maxWidth: 720,
+      alignSelf: "center",
+    },
+    hero: {
+      padding: 18,
+      borderRadius: 27,
+      borderWidth: 1,
+      borderColor: palette.heroBorder,
+      backgroundColor: palette.heroFill,
+      gap: 10,
+    },
+    brandRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    brand: {
+      color: palette.accent,
+      fontSize: 16,
+      fontWeight: "700",
+      letterSpacing: 1,
+    },
+    heading: {
+      color: palette.heading,
+      fontFamily: "serif",
+      fontSize: 40,
+      lineHeight: 46,
+      fontWeight: "700",
+    },
+    heroText: { color: palette.body, fontSize: 15, lineHeight: 22 },
+    invite: { gap: 8, marginTop: 8 },
+    inviteInputRow: { flexDirection: "row", alignItems: "stretch", gap: 8 },
+    input: {
+      flex: 1,
+      minWidth: 0,
+      minHeight: 48,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: palette.inputEdge,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+      color: palette.text,
+      backgroundColor: palette.canvas,
+      fontSize: 16,
+    },
+    inputInvalid: {
+      borderColor: palette.errorEdge,
+      backgroundColor: palette.invalidFill,
+    },
+    error: {
+      color: palette.errorText,
+      fontSize: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: palette.errorPanelEdge,
+      backgroundColor: palette.errorFill,
+      padding: 10,
+    },
+    tabs: {
+      flexDirection: "row",
+      gap: 8,
+      flexWrap: "wrap",
+      paddingVertical: 3,
+    },
+    button: {
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: palette.edge,
+      backgroundColor: palette.buttonFill,
+      alignItems: "center",
+      justifyContent: "center",
+      minHeight: 48,
+      minWidth: 48,
+    },
+    selectedButton: {
+      borderColor: palette.selectedEdge,
+      backgroundColor: palette.selectedFill,
+    },
+    buttonText: { color: palette.buttonText, fontSize: 14, fontWeight: "600" },
+    pressed: {
+      backgroundColor: palette.pressedFill,
+      borderColor: palette.pressedEdge,
+    },
+    card: {
+      alignItems: "flex-start",
+      flexDirection: "row",
+      padding: 14,
+      gap: 13,
+      borderRadius: 21,
+      borderWidth: 1,
+      borderColor: palette.edge,
+      backgroundColor: palette.cardFill,
+    },
+    mark: {
+      width: 46,
+      height: 46,
+      borderRadius: 15,
+      borderWidth: 1,
+      borderColor: palette.markEdge,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: palette.markFill,
+    },
+    markText: { color: palette.markText, fontSize: 21, fontWeight: "700" },
+    cardCopy: { flex: 1, gap: 4 },
+    category: { color: palette.category, fontSize: 12 },
+    cardTitle: {
+      color: palette.cardTitle,
+      fontFamily: "serif",
+      fontSize: 23,
+      lineHeight: 28,
+      fontWeight: "700",
+    },
+    cardDetail: { color: palette.detail, fontSize: 14, lineHeight: 19 },
+    chevron: { color: palette.chevron, fontSize: 26 },
+    webHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      backgroundColor: palette.cardFill,
+      borderBottomWidth: 1,
+      borderColor: palette.headerEdge,
+    },
+    webTitle: {
+      flex: 1,
+      color: palette.heading,
+      fontFamily: "serif",
+      fontSize: 21,
+      fontWeight: "700",
+    },
+    web: { flex: 1, backgroundColor: palette.canvas },
+    loading: {
+      ...StyleSheet.absoluteFillObject,
+      justifyContent: "center",
+      backgroundColor: palette.canvas,
+    },
+    loadingCard: {
+      alignSelf: "center",
+      alignItems: "center",
+      padding: 24,
+      marginHorizontal: 24,
+    },
+    empty: {
+      alignSelf: "center",
+      alignItems: "flex-start",
+      width: "90%",
+      maxWidth: 420,
+      marginVertical: "auto",
+      padding: 24,
+      gap: 12,
+    },
+  });
+}
+
+const themedStyles = {
+  light: createStyles(palettes.light),
+  dark: createStyles(palettes.dark),
+};
+const ArcadeStyles = createContext(themedStyles.dark);

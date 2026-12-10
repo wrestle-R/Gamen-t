@@ -105,7 +105,7 @@ type GameState =
   | SimpleMafiaState
   | JeopardyLiteState
 
-type Room = {
+export type Room = {
   code: string
   gameId: GameId
   visibility: "private" | "public"
@@ -120,18 +120,13 @@ type RoomResult =
   | { error: string; room?: never }
 
 const MAX_PLAYERS = 2
+const MAX_ACTIVE_ROOMS = 512
+const MAX_HOSTED_ROOMS = 12
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000
 const PLAYER_STALE_MS = 90 * 1000
 const SPEED_TAP_GRACE_MS = 750
 const TYPING_LIMIT_MS = 60_000
 const REACTION_LIMIT_MS = 5_000
-
-const store = globalThis as typeof globalThis & {
-  __gaymerRooms?: Map<string, Room>
-}
-
-const rooms = store.__gaymerRooms ?? new Map<string, Room>()
-store.__gaymerRooms = rooms
 
 const TRUTH_PROMPTS = [
   "What is your most embarrassing gaming moment?",
@@ -188,7 +183,7 @@ function pickOne<T>(values: T[]): T {
   return values[Math.floor(Math.random() * values.length)]
 }
 
-function nextRoomCode() {
+function nextRoomCode(rooms: Map<string, Room>) {
   let code = randomCode()
   while ([...rooms.values()].some((room) => room.code === code)) {
     code = randomCode()
@@ -225,7 +220,7 @@ function rotateTurn(room: Room, currentId: string | null) {
   return room.players[(idx + 1) % room.players.length]?.id ?? null
 }
 
-function prune() {
+function prune(rooms: Map<string, Room>) {
   const current = now()
 
   rooms.forEach((room, roomKey) => {
@@ -598,23 +593,31 @@ function getWinLine(board: TicTacToeState["board"]) {
   return null
 }
 
-function touchPlayer(room: Room, userId: string) {
+function touchPlayer(room: Room, userId: string, interval = 0) {
   const player = room.players.find((item) => item.id === userId)
-  if (player) {
-    player.lastSeenAt = now()
+  const current = now()
+  if (player && current - player.lastSeenAt >= interval) {
+    player.lastSeenAt = current
     room.updatedAt = player.lastSeenAt
   }
   return player
 }
 
 export function createRoom(
+  rooms: Map<string, Room>,
   gameId: GameId,
   userId: string,
   userName: string,
   visibility: Room["visibility"] = "private"
 ) {
-  prune()
-  const code = nextRoomCode()
+  prune(rooms)
+  if (rooms.size >= MAX_ACTIVE_ROOMS) return null
+  let hostedRooms = 0
+  for (const room of rooms.values()) {
+    if (room.players[0]?.id === userId && ++hostedRooms >= MAX_HOSTED_ROOMS)
+      return null
+  }
+  const code = nextRoomCode(rooms)
   const createdAt = now()
   const room: Room = {
     code,
@@ -638,8 +641,8 @@ export function createRoom(
   return room
 }
 
-function getRoom(gameId: GameId, roomCode: string) {
-  prune()
+function getRoom(rooms: Map<string, Room>, gameId: GameId, roomCode: string) {
+  prune(rooms)
   const room = rooms.get(key(gameId, roomCode))
   if (!room) return null
 
@@ -648,24 +651,26 @@ function getRoom(gameId: GameId, roomCode: string) {
 }
 
 export function pollRoom(
+  rooms: Map<string, Room>,
   gameId: GameId,
   roomCode: string,
   userId: string
 ): RoomResult {
-  const room = getRoom(gameId, roomCode)
+  const room = getRoom(rooms, gameId, roomCode)
   if (!room) return { error: "Room not found." as const }
-  if (!touchPlayer(room, userId))
+  if (!touchPlayer(room, userId, 10_000))
     return { error: "Join the room first." as const }
   return { room }
 }
 
 export function joinRoom(
+  rooms: Map<string, Room>,
   gameId: GameId,
   roomCode: string,
   userId: string,
   userName: string
 ): RoomResult {
-  const room = getRoom(gameId, roomCode)
+  const room = getRoom(rooms, gameId, roomCode)
   if (!room) return { error: "Room not found." as const }
 
   const maxPlayers = maxPlayersFor(gameId)
@@ -705,8 +710,13 @@ function isMafiaInProgress(room: Room) {
   )
 }
 
-export function quickMatch(gameId: GameId, userId: string, userName: string) {
-  prune()
+export function quickMatch(
+  rooms: Map<string, Room>,
+  gameId: GameId,
+  userId: string,
+  userName: string
+) {
+  prune(rooms)
   const candidates = [...rooms.values()].filter(
     (room) => room.gameId === gameId && room.visibility === "public"
   )
@@ -720,11 +730,11 @@ export function quickMatch(gameId: GameId, userId: string, userName: string) {
         room.players.length < maxPlayersFor(gameId) && !isMafiaInProgress(room)
     )
   if (available) {
-    const result = joinRoom(gameId, available.code, userId, userName)
+    const result = joinRoom(rooms, gameId, available.code, userId, userName)
     if (result.room) return result.room
   }
 
-  return createRoom(gameId, userId, userName, "public")
+  return createRoom(rooms, gameId, userId, userName, "public")
 }
 
 type TicTacToeAction = { type: "move"; cell: number } | { type: "rematch" }
@@ -1425,6 +1435,7 @@ function parseAction(gameId: GameId, payload: unknown): GameAction | null {
 }
 
 export function applyAction(
+  rooms: Map<string, Room>,
   gameId: GameId,
   roomCode: string,
   userId: string,
@@ -1433,7 +1444,7 @@ export function applyAction(
   const action = parseAction(gameId, payload)
   if (!action) return { error: "Invalid action for this game." as const }
 
-  const room = getRoom(gameId, roomCode)
+  const room = getRoom(rooms, gameId, roomCode)
   if (!room) return { error: "Room not found." as const }
 
   if (!touchPlayer(room, userId)) {
