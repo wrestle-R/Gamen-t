@@ -9,13 +9,13 @@ export type CatalogGame = {
   route: string
 }
 
-export const gameCatalog: CatalogGame[] = [
+export const gameCatalog = [
   {
     id: "truth-or-dare",
     name: "Truth or Dare",
     category: "Party room",
     mode: "multiplayer",
-    tagline: "Spin, answer, dare, and score with friends.",
+    tagline: "Take turns choosing a truth or a dare with friends.",
     route: "/games/truth-or-dare",
   },
   {
@@ -23,7 +23,7 @@ export const gameCatalog: CatalogGame[] = [
     name: "Never Have I Ever",
     category: "Party room",
     mode: "multiplayer",
-    tagline: "Prompt cards and live group reveal rounds.",
+    tagline: "Draw a statement, respond privately, and reveal the group tally.",
     route: "/games/never-have-i-ever",
   },
   {
@@ -61,10 +61,26 @@ export const gameCatalog: CatalogGame[] = [
   {
     id: "jeopardy-lite",
     name: "Jeopardy Lite",
-    category: "Voice-style quiz board",
+    category: "Trivia",
     mode: "multiplayer",
-    tagline: "Simple category tiles with team score tracking.",
+    tagline: "Race to answer shared clues and tally individual scores.",
     route: "/games/jeopardy-lite",
+  },
+  {
+    id: "tic-tac-toe",
+    name: "Tic-Tac-Toe Arena",
+    category: "Turn-based duel",
+    mode: "multiplayer",
+    tagline: "Line up three marks and challenge a friend to a rematch.",
+    route: "/games/tic-tac-toe",
+  },
+  {
+    id: "speed-tap",
+    name: "Speed Tap Duel",
+    category: "Reflex duel",
+    mode: "multiplayer",
+    tagline: "Ready up and land the most taps in ten seconds.",
+    route: "/games/speed-tap",
   },
   {
     id: "wordle",
@@ -74,8 +90,17 @@ export const gameCatalog: CatalogGame[] = [
     tagline: "Guess the secret five-letter word in six tries.",
     route: "/games/wordle",
   },
-]
+] as const satisfies readonly CatalogGame[]
 
-export const gameById = Object.fromEntries(
+export const roomGames = gameCatalog.filter(
+  (game) => game.mode === "multiplayer"
+)
+export type RoomGameId = (typeof roomGames)[number]["id"]
+
+const gameById = new Map<string, CatalogGame>(
   gameCatalog.map((game) => [game.id, game])
-) as Record<string, CatalogGame>
+)
+
+export function findGame(id: string) {
+  return gameById.get(id)
+}
