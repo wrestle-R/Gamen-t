@@ -21,6 +21,17 @@ const fontMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
+  openGraph: {
+    type: "website",
+    siteName: "Gamen’t",
+    images: [{
+      url: "https://gament-rho.vercel.app/share.png",
+      width: 1200,
+      height: 630,
+      alt: "Gamen’t · Party games, duels and word puzzles",
+    }],
+  },
+  twitter: { card: "summary_large_image" },
   title: "Gamen’t",
   description:
     "Play party games, duels, and a solo word puzzle. Create a room and invite your friends.",
